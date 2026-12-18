@@ -2,13 +2,14 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { createClient, type SupabaseClient, type User } from '@supabase/supabase-js';
 import { addDays, iso } from './format';
 import type { Db, Result } from './types';
+import { T } from '../config';
 
 const URL = import.meta.env.VITE_SUPABASE_URL as string;
 const KEY = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY as string;
 
-// The customer app and the studio app keep separate sign-ins, so both can be open side by side.
+// The customer app and the management app keep separate sign-ins, so both can be open side by side.
 export const makeClient = (storageKey: string) =>
-  createClient(URL, KEY, { auth: { storageKey, persistSession: true, autoRefreshToken: true, detectSessionInUrl: storageKey === 'sonshine-customer' } });
+  createClient(URL, KEY, { auth: { storageKey, persistSession: true, autoRefreshToken: true, detectSessionInUrl: storageKey.endsWith('-customer') } });
 
 // Supabase caps a response at 1000 rows, so page through anything that can grow.
 async function all<T>(sb: SupabaseClient, table: string, order: string, filter?: (q: any) => any): Promise<T[]> {
@@ -77,7 +78,7 @@ export function useStudio(sb: SupabaseClient, name: string) {
       const next = await snapshot(sb, u, staff);
       if (n === seq.current) { setDb(next); setError(''); }
     } catch (e: any) {
-      if (n === seq.current) setError(/fetch|network/i.test(e?.message || '') ? 'Couldn’t reach the studio — check your connection and try again.' : e?.message || 'Something went wrong loading the studio.');
+      if (n === seq.current) setError(/fetch|network/i.test(e?.message || '') ? `Couldn’t reach the ${T.venue} — check your connection and try again.` : e?.message || `Something went wrong loading the ${T.venue}.`);
     }
   }, [sb]);
 
