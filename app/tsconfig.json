@@ -11,7 +11,8 @@
     "isolatedModules": true,
     "resolveJsonModule": true,
     "noUnusedLocals": true,
-    "types": ["vite/client"]
+    "types": ["vite/client"],
+    "paths": { "@client/*": ["../clients/sonshine/*"] }
   },
-  "include": ["src"]
+  "include": ["src", "../clients"]
 }

@@ -1,11 +1,12 @@
-// Studio management app for owners and administrators.
+// Management app for owners and administrators.
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { Avatar, Button, SmallButton } from '../ds';
 import { Model, HOLDS, chip } from '../lib/model';
 import { useStudio } from '../lib/studio';
-import { CATS, STUDIO, st } from '../lib/content';
-import { IMG, img, addDays, download, fmtD, fmtDL, fmtT, fmtTs, fmtTsT, gbp, greetWord, hhmm, iso, ms, todayIso } from '../lib/format';
+import { st } from '../lib/content';
+import { C, T } from '../config';
+import { IMG, img, addDays, download, fmtD, fmtDL, fmtT, fmtTs, fmtTsT, money, greetWord, hhmm, iso, ms, todayIso } from '../lib/format';
 import type { Session } from '../lib/types';
 import { BackHeader, Chip, DayStrip, Err, ICONS, NavRow, Phone, Pill, Scroll, Sheet, Spinner, LoadError, Stepper, TabBar, Toast, Toggle } from '../ui';
 
@@ -14,16 +15,12 @@ type SheetName = null | 'confirm' | 'booking' | 'adjust';
 type Confirm = { title: string; body: string; label: string; run: () => void };
 
 const TABS = ['dash', 'sessions', 'bookings', 'customers', 'more'];
-// Photos a class can use: the studio's own, plus the Unsplash placeholders already in use.
-const U = (id: string) => `https://images.unsplash.com/${id}?auto=format&fit=crop&w=900&q=75`;
-const PHOTOS: [string, string][] = [
-  ['assets/studio-mats.png', 'Studio with mats'], ['assets/hero-home.jpg', 'Class in the studio'], ['assets/hero-classes.jpg', 'Class in progress'],
-  ['assets/studio-buddha.png', 'Studio Buddha'], ['assets/studio-exterior.png', 'Barden House'], ['assets/kids-bigger.png', 'Kids yoga'],
-  ['assets/kids-teen.png', 'Teen yoga'], [U('photo-1593810451410-8fbb422cc15e'), 'Singing bowls'], [U('photo-1447452001602-7090c7ab2db3'), 'Misty landscape']];
-const EMPTY_CLASS = { id: '', name: '', cat: CATS[0], ins: '', dur: 60, level: 'All levels', price: '9.00', pass: true, format: 'In studio', img: PHOTOS[0][0], descr: '', access: '', err: '', busy: false };
-const EMPTY_INS = { id: '', name: '', role: 'Yoga Instructor', bio: '', err: '', busy: false };
+// Photos a class can use come from the client config.
+const PHOTOS = C.photos;
+const EMPTY_CLASS = { id: '', name: '', cat: C.categories[0], ins: '', dur: 60, level: C.defaults.level, price: C.defaults.classPrice, pass: true, format: 'In studio', img: PHOTOS[0][0], descr: '', access: '', err: '', busy: false };
+const EMPTY_INS = { id: '', name: '', role: C.defaults.providerRole, bio: '', err: '', busy: false };
 
-const TITLES: Record<string, string> = { session: 'Session', newSession: 'Add Sessions', customer: 'Customer', requests: 'Appointment Requests', events: 'Events & Workshops', products: 'Passes & Pricing', payments: 'Payments', reports: 'Reports', instructors: 'Instructors', classes: 'Classes', classEdit: 'Class', insEdit: 'Instructor', settings: 'Studio Settings', audit: 'Audit Log' };
+const TITLES: Record<string, string> = { session: 'Session', newSession: 'Add Sessions', customer: T.Customer, requests: 'Appointment Requests', events: `Events & ${T.Events}`, products: `${T.Bundles} & Pricing`, payments: 'Payments', reports: 'Reports', instructors: T.Providers, classes: T.Sessions, classEdit: T.Session, insEdit: T.Provider, settings: `${T.Venue} Settings`, audit: 'Audit Log' };
 
 export default function OwnerApp({ sb, mobile, onSwitch }: { sb: SupabaseClient; mobile: boolean; onSwitch?: () => void }) {
   const { user, db, error, rpc, reload } = useStudio(sb, 'owner');
@@ -64,7 +61,7 @@ export default function OwnerApp({ sb, mobile, onSwitch }: { sb: SupabaseClient;
   const staff = !!me && me.active && (me.role === 'owner' || me.role === 'admin');
 
   if (user === undefined || (user && !db)) {
-    return <Phone mobile={mobile} dark label="Studio Management">{error ? <LoadError text={error} onRetry={reload} /> : <Spinner />}</Phone>;
+    return <Phone mobile={mobile} dark label={T.management}>{error ? <LoadError text={error} onRetry={reload} /> : <Spinner />}</Phone>;
   }
 
   // ---------------------------------------------------------------- login
@@ -77,39 +74,39 @@ export default function OwnerApp({ sb, mobile, onSwitch }: { sb: SupabaseClient;
       const { data: ok } = await sb.rpc('is_staff', { uid: data.user.id });
       if (!ok) {
         await sb.rpc('log_blocked_staff_access'); await sb.auth.signOut();
-        return setLogin(l => ({ ...l, busy: false, err: 'This account doesn’t have studio access. Customer accounts can’t open the management area.' }));
+        return setLogin(l => ({ ...l, busy: false, err: `This account doesn’t have ${T.venue} access. Customer accounts can’t open the management area.` }));
       }
       setLogin({ email: login.email, pw: '', err: '', busy: false }); setStack([]); setNav({ screen: 'dash', p: {} });
     };
     // A signed-in customer session on this device is not staff — offer a clean sign-in.
     const stray = !!user && !!db && !staff;
     return (
-      <Phone mobile={mobile} dark label="Studio Management">
+      <Phone mobile={mobile} dark label={T.management}>
         <Scroll>
           <div style={{ flex: 1, display: 'flex', flexDirection: 'column', justifyContent: 'center', gap: 16, padding: '28px 24px', background: '#fff' }}>
-            <img src={IMG.logo} alt="Sonshine Hollistic" style={{ width: 140, alignSelf: 'center' }} />
-            <div style={{ textAlign: 'center', display: 'flex', flexDirection: 'column', gap: 4 }}><h1 className="t-h1s">Studio Management</h1><span className="t-small">For owners and administrators only</span></div>
-            {stray && <div className="note">This account doesn’t have studio access. <button className="t-link" style={{ padding: 0 }} onClick={() => sb.auth.signOut()}>Sign out</button></div>}
+            <img src={IMG.logo} alt={C.name} style={{ width: 140, alignSelf: 'center' }} />
+            <div style={{ textAlign: 'center', display: 'flex', flexDirection: 'column', gap: 4 }}><h1 className="t-h1s">{T.management}</h1><span className="t-small">For owners and administrators only</span></div>
+            {stray && <div className="note">This account doesn’t have {T.venue} access. <button className="t-link" style={{ padding: 0 }} onClick={() => sb.auth.signOut()}>Sign out</button></div>}
             <label className="field">Email address<input className="input" type="email" autoComplete="username" value={login.email} onChange={ev => setLogin({ ...login, email: ev.target.value, err: '' })} /></label>
             <label className="field">Password<input className="input" type="password" autoComplete="current-password" value={login.pw} onChange={ev => setLogin({ ...login, pw: ev.target.value, err: '' })} onKeyDown={ev => ev.key === 'Enter' && signIn()} /></label>
             <Err text={login.err} />
             <Button onClick={signIn} disabled={login.busy}>{login.busy ? 'Signing in…' : 'Sign In'}</Button>
-            {onSwitch && <button onClick={onSwitch} className="t-link" style={{ padding: 8 }}>Back to the Customer App</button>}
-            <span style={{ font: '400 12px/18px var(--font-body)', color: 'var(--text-subtle)', textAlign: 'center' }}>Demo: son@demo.test (owner) or ruth@demo.test (admin) · demo1234. Customer logins are refused.</span>
+            {onSwitch && <button onClick={onSwitch} className="t-link" style={{ padding: 8 }}>Back to the {T.Customer} App</button>}
+            {C.demo && <span style={{ font: '400 12px/18px var(--font-body)', color: 'var(--text-subtle)', textAlign: 'center' }}>{C.demo.ownerHint}</span>}
           </div>
         </Scroll>
       </Phone>
     );
   }
 
-  const D = db!, now = Date.now(), scr = nav.screen, P = nav.p;
+  const D = db!, now = Date.now(), scr = nav.screen, P = nav.p, kidsCat = e.kidsCat();
   const isTab = TABS.includes(scr);
   const today = todayIso();
   const meLabel = { name: `${me!.first} ${me!.last}`, role: me!.role === 'owner' ? 'Owner' : 'Administrator', ini: (me!.first[0] + me!.last[0]).toUpperCase() };
 
   const ov = (s: Session) => {
     const v = e.sv(s, null), w = e.waiting(s.id).length;
-    return { ...v, open: () => go('session', { sid: s.id }), occ: `${v.taken}/${s.cap}`, barBg: v.taken >= s.cap ? '#BE185D' : '#EC0F8C', wait: w ? `${w} waiting` : '',
+    return { ...v, open: () => go('session', { sid: s.id }), occ: `${v.taken}/${s.cap}`, barBg: v.taken >= s.cap ? 'var(--brand-ink)' : 'var(--brand)', wait: w ? `${w} waiting` : '',
       statusLabel: v.cancelled ? 'Cancelled' : v.past ? 'Finished' : v.full ? 'Full' : `${v.left} left` };
   };
   const SessionCard = ({ s }: { s: Session }) => { const v = ov(s); return (
@@ -138,8 +135,8 @@ export default function OwnerApp({ sb, mobile, onSwitch }: { sb: SupabaseClient;
       const todayB = D.bookings.filter(b => todayS.some(s => s.id === b.session_id) && HOLDS.includes(b.status));
       const failed7 = D.payments.filter(p => p.status === 'failed' && ms(p.at) > now - 7 * 864e5);
       const stats = [
-        ['Booked today', String(todayB.length), `${todayS.filter(s => s.status !== 'cancelled').length} classes`],
-        ['Places left today', String(todayS.filter(s => s.status !== 'cancelled' && e.start(s) > now).reduce((a, s) => a + Math.max(0, s.cap - e.taken(s.id)), 0)), 'in upcoming classes'],
+        ['Booked today', String(todayB.length), `${todayS.filter(s => s.status !== 'cancelled').length} ${T.sessions}`],
+        ['Places left today', String(todayS.filter(s => s.status !== 'cancelled' && e.start(s) > now).reduce((a, s) => a + Math.max(0, s.cap - e.taken(s.id)), 0)), `in upcoming ${T.sessions}`],
         ['Pending requests', String(pend.length), 'appointments to review'],
         ['Payment issues', String(failed7.length), 'failed in last 7 days']];
       const soon = D.sessions.filter(s => s.status !== 'cancelled' && e.start(s) > now && e.start(s) < now + 7 * 864e5 && e.taken(s.id) / s.cap >= 0.8).sort((a, b) => e.start(a) - e.start(b));
@@ -155,17 +152,17 @@ export default function OwnerApp({ sb, mobile, onSwitch }: { sb: SupabaseClient;
           <div className="col" style={{ gap: 2 }}><span style={{ font: '500 13px/20px var(--font-body)', color: 'var(--text-subtle)' }}>{fmtDL(today)}</span><h1 className="t-h1s">{greetWord()}, {me!.first}</h1></div>
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
             {stats.map(([l, v, s]) => <div key={l} className="card-md" style={{ padding: 14, display: 'flex', flexDirection: 'column', gap: 2 }}>
-              <span style={{ font: '500 12px/16px var(--font-body)', color: 'var(--text-muted)' }}>{l}</span><span style={{ font: '700 30px/36px var(--font-display)', color: 'var(--brand-rose)' }}>{v}</span><span style={{ font: '400 11px/14px var(--font-body)', color: 'var(--text-subtle)' }}>{s}</span>
+              <span style={{ font: '500 12px/16px var(--font-body)', color: 'var(--text-muted)' }}>{l}</span><span style={{ font: '700 30px/36px var(--font-display)', color: 'var(--brand)' }}>{v}</span><span style={{ font: '400 11px/14px var(--font-body)', color: 'var(--text-subtle)' }}>{s}</span>
             </div>)}
           </div>
           {attention.length > 0 && <div className="col" style={{ gap: 8 }}><h2 className="t-h2o">Needs Attention</h2>
             {attention.map(([t, l, a], i) => <div key={i} className="card-sm" style={{ padding: '12px 14px', display: 'flex', alignItems: 'center', gap: 10 }}>
-              <span style={{ width: 8, height: 8, borderRadius: '50%', background: 'var(--brand-rose)', flex: 'none' }} /><span style={{ flex: 1, font: '400 13px/18px var(--font-body)', color: 'var(--text-strong)' }}>{t}</span><SmallButton tone="outline" onClick={a}>{l}</SmallButton>
+              <span style={{ width: 8, height: 8, borderRadius: '50%', background: 'var(--brand)', flex: 'none' }} /><span style={{ flex: 1, font: '400 13px/18px var(--font-body)', color: 'var(--text-strong)' }}>{t}</span><SmallButton tone="outline" onClick={a}>{l}</SmallButton>
             </div>)}
           </div>}
-          <div className="col" style={{ gap: 8 }}><h2 className="t-h2o">Today’s Classes</h2>
+          <div className="col" style={{ gap: 8 }}><h2 className="t-h2o">Today’s {T.Sessions}</h2>
             {todayS.map(s => <SessionCard key={s.id} s={s} />)}
-            {todayS.length === 0 && <span className="t-small">No classes scheduled today.</span>}
+            {todayS.length === 0 && <span className="t-small">No {T.sessions} scheduled today.</span>}
           </div>
           <div className="col" style={{ gap: 8 }}><h2 className="t-h2o">Recent Bookings</h2>
             <div className="card-md col">
@@ -188,10 +185,10 @@ export default function OwnerApp({ sb, mobile, onSwitch }: { sb: SupabaseClient;
       return (
         <div style={{ display: 'flex', flexDirection: 'column', paddingBottom: 28 }}>
           <div style={{ background: '#fff', padding: '14px 0 12px', display: 'flex', flexDirection: 'column', gap: 12, boxShadow: '0 1px 2px rgba(0,0,0,.05)' }}>
-            <div style={{ padding: '0 16px', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}><h1 className="t-h1o">Timetable</h1><SmallButton tone="rose" onClick={() => { setNw({ ...nw, date: day }); go('newSession'); }}>+ Add Session</SmallButton></div>
+            <div style={{ padding: '0 16px', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}><h1 className="t-h1o">{T.Timetable}</h1><SmallButton tone="brand" onClick={() => { setNw({ ...nw, date: day }); go('newSession'); }}>+ Add Session</SmallButton></div>
             <DayStrip days={e.days(day, null, setDay)} pad={16} dots={false} />
           </div>
-          <div style={{ margin: '16px 16px 0', background: 'var(--brand-rose)', borderRadius: '8px 8px 0 0', padding: '10px 16px', font: '700 16px/24px var(--font-display)', color: '#fff' }}>{fmtDL(day).toUpperCase()}</div>
+          <div style={{ margin: '16px 16px 0', background: 'var(--brand)', borderRadius: '8px 8px 0 0', padding: '10px 16px', font: '700 16px/24px var(--font-display)', color: '#fff' }}>{fmtDL(day).toUpperCase()}</div>
           <div style={{ margin: '0 16px', background: 'var(--surface-cream)', borderRadius: '0 0 12px 12px', padding: 12, display: 'flex', flexDirection: 'column', gap: 10 }}>
             {dayS.map(s => <SessionCard key={s.id} s={s} />)}
             {dayS.length === 0 && <span className="t-small" style={{ textAlign: 'center', padding: 20 }}>No sessions on this day.</span>}
@@ -212,8 +209,8 @@ export default function OwnerApp({ sb, mobile, onSwitch }: { sb: SupabaseClient;
           <div className="card-md" style={{ padding: 14, display: 'flex', flexDirection: 'column', gap: 14 }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}><span style={{ font: '500 14px/20px var(--font-body)', color: 'var(--text-strong)' }}>Capacity · {v.occ} booked</span>
               <Stepper label="capacity" value={s.cap} onDec={() => act('set_capacity', { p_session: s.id, p_cap: s.cap - 1 })} onInc={() => act('set_capacity', { p_session: s.id, p_cap: s.cap + 1 })} /></div>
-            <label style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, font: '500 14px/20px var(--font-body)', color: 'var(--text-strong)' }}>Instructor
-              <select value={s.ins} onChange={ev => act('set_session_instructor', { p_session: s.id, p_ins: ev.target.value }, 'Instructor updated — booked customers notified.')} style={{ height: 40, border: '1px solid #D1D5DB', borderRadius: 8, padding: '0 10px', font: '400 14px/20px var(--font-body)', background: '#fff' }}>
+            <label style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, font: '500 14px/20px var(--font-body)', color: 'var(--text-strong)' }}>{T.Provider}
+              <select value={s.ins} onChange={ev => act('set_session_instructor', { p_session: s.id, p_ins: ev.target.value }, `${T.Provider} updated — booked ${T.customers} notified.`)} style={{ height: 40, border: '1px solid var(--border-input)', borderRadius: 8, padding: '0 10px', font: '400 14px/20px var(--font-body)', background: '#fff' }}>
                 {D.instructors.filter(i => i.active || i.id === s.ins).map(i => <option key={i.id} value={i.id}>{i.name}</option>)}
               </select></label>
             <Toggle on={s.waitlist} label="Waitlist open" onClick={() => act('set_session_waitlist', { p_session: s.id, p_open: !s.waitlist })} />
@@ -226,7 +223,7 @@ export default function OwnerApp({ sb, mobile, onSwitch }: { sb: SupabaseClient;
                 {b.status !== 'offered' && <div style={{ display: 'flex', gap: 6 }}>
                   <button onClick={() => act('set_attendance', { p_booking: b.id, p_status: 'attended' })} style={{ flex: 1, height: 36, borderRadius: 8, border: `1px solid ${a.bd}`, background: a.bg, color: a.fg, font: '600 12px/16px var(--font-body)', cursor: 'pointer' }}>Attended</button>
                   <button onClick={() => act('set_attendance', { p_booking: b.id, p_status: 'noshow' })} style={{ flex: 1, height: 36, borderRadius: 8, border: `1px solid ${n.bd}`, background: n.bg, color: n.fg, font: '600 12px/16px var(--font-body)', cursor: 'pointer' }}>No-show</button>
-                  <button onClick={() => confirm(`Cancel ${u?.first || 'this customer'}’s booking?`, 'As a staff override, their credit or payment will be returned regardless of the notice period. This is recorded in the audit log.', 'Cancel & Restore', () => act('cancel_booking', { p_booking: b.id, p_override: true }, 'Booking cancelled — customer notified.'))} style={{ height: 36, padding: '0 10px', borderRadius: 8, border: '1px solid #E5E7EB', background: '#fff', color: 'var(--text-body)', font: '600 12px/16px var(--font-body)', cursor: 'pointer' }}>Cancel</button>
+                  <button onClick={() => confirm(`Cancel ${u?.first || 'this customer'}’s booking?`, 'As a staff override, their credit or payment will be returned regardless of the notice period. This is recorded in the audit log.', 'Cancel & Restore', () => act('cancel_booking', { p_booking: b.id, p_override: true }, 'Booking cancelled — customer notified.'))} style={{ height: 36, padding: '0 10px', borderRadius: 8, border: '1px solid var(--border-default)', background: '#fff', color: 'var(--text-body)', font: '600 12px/16px var(--font-body)', cursor: 'pointer' }}>Cancel</button>
                 </div>}
               </div>); })}
             {roster.length === 0 && <span className="t-small">No one booked yet.</span>}
@@ -238,11 +235,11 @@ export default function OwnerApp({ sb, mobile, onSwitch }: { sb: SupabaseClient;
             <div className="card-md" style={{ padding: 14, display: 'flex', flexDirection: 'column', gap: 10 }}>
               <span className="t-strong14">Add customer manually</span>
               <div style={{ display: 'flex', gap: 8 }}>
-                <select value={manual} onChange={ev => setManual(ev.target.value)} aria-label="Customer" style={{ flex: 1, minWidth: 0, height: 40, border: '1px solid #D1D5DB', borderRadius: 8, padding: '0 10px', font: '400 14px/20px var(--font-body)', background: '#fff' }}>
+                <select value={manual} onChange={ev => setManual(ev.target.value)} aria-label="Customer" style={{ flex: 1, minWidth: 0, height: 40, border: '1px solid var(--border-input)', borderRadius: 8, padding: '0 10px', font: '400 14px/20px var(--font-body)', background: '#fff' }}>
                   <option value="">Choose a customer…</option>
                   {custOpts.map(u => <option key={u.id} value={u.id}>{u.first} {u.last}</option>)}
                 </select>
-                <SmallButton tone="rose" onClick={async () => { if (!manual) return toast('Choose a customer first.'); const r = await act('manual_book', { p_session: s.id, p_user: manual }, 'Customer added and notified.'); if (!r.err) setManual(''); }}>Add</SmallButton>
+                <SmallButton tone="brand" onClick={async () => { if (!manual) return toast('Choose a customer first.'); const r = await act('manual_book', { p_session: s.id, p_user: manual }, 'Customer added and notified.'); if (!r.err) setManual(''); }}>Add</SmallButton>
               </div>
             </div>
             <Button variant="outline" fullWidth onClick={() => confirm('Cancel this session?', `All ${v.taken} booked customers will be notified and have their credit or payment returned. This can’t be undone.`, 'Cancel Session', () => act('cancel_session', { p_session: s.id }, 'Session cancelled — customers notified.'))}>Cancel This Session</Button>
@@ -258,19 +255,19 @@ export default function OwnerApp({ sb, mobile, onSwitch }: { sb: SupabaseClient;
         if (!nw.start || !nw.cap || nw.cap < 1) return toast('Please add a start time and capacity.');
         const r = await rpc('create_sessions', { p_cls: nw.cls, p_date: nw.date, p_start: nw.start, p_cap: nw.cap, p_repeat: nw.repeat });
         if (r.err) return toast(r.err);
-        setDay(nw.date); back(); const n = Number(r.count) || 1; toast(`${n} session${n > 1 ? 's' : ''} added to the timetable.`);
+        setDay(nw.date); back(); const n = Number(r.count) || 1; toast(`${n} session${n > 1 ? 's' : ''} added to the ${T.timetable}.`);
       };
       return (
         <div style={{ padding: '20px 16px 28px', display: 'flex', flexDirection: 'column', gap: 14 }}>
-          <label className="field">Class<select className="input" value={nw.cls} onChange={ev => setNw({ ...nw, cls: ev.target.value })}>{D.classes.filter(x => x.active || x.id === nw.cls).map(x => <option key={x.id} value={x.id}>{x.name} — {e.ins(x.ins).name}</option>)}</select></label>
+          <label className="field">{T.Session}<select className="input" value={nw.cls} onChange={ev => setNw({ ...nw, cls: ev.target.value })}>{D.classes.filter(x => x.active || x.id === nw.cls).map(x => <option key={x.id} value={x.id}>{x.name} — {e.ins(x.ins).name}</option>)}</select></label>
           <label className="field">Date<select className="input" value={nw.date} onChange={ev => setNw({ ...nw, date: ev.target.value })}>{Array.from({ length: 56 }, (_, i) => iso(addDays(t, i))).map(ds => <option key={ds} value={ds}>{fmtDL(ds)}</option>)}</select></label>
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
             <label className="field">Start time<input className="input" type="time" value={nw.start} onChange={ev => setNw({ ...nw, start: ev.target.value })} style={{ fontSize: 15, padding: '0 12px' }} /></label>
             <label className="field">Capacity<input className="input" type="number" min={1} value={nw.cap} onChange={ev => setNw({ ...nw, cap: Number(ev.target.value) })} style={{ fontSize: 15, padding: '0 12px' }} /></label>
           </div>
           <label className="field">Repeat<select className="input" value={nw.repeat} onChange={ev => setNw({ ...nw, repeat: Number(ev.target.value) })}>{[1, 4, 8, 12].map(n => <option key={n} value={n}>{n === 1 ? 'Just once' : `Weekly for ${n} weeks`}</option>)}</select></label>
-          <div className="blush" style={{ padding: '12px 14px', font: '500 13px/20px var(--font-body)', color: 'var(--brand-rose-ink)' }}>{c?.name} · {fmtD(nw.date)} at {fmtT(nw.start || '00:00')} · {nw.cap} places{nw.repeat > 1 ? ` · repeats weekly ×${nw.repeat}` : ''}</div>
-          <Button onClick={create}>Add to Timetable</Button>
+          <div className="blush" style={{ padding: '12px 14px', font: '500 13px/20px var(--font-body)', color: 'var(--brand-ink)' }}>{c?.name} · {fmtD(nw.date)} at {fmtT(nw.start || '00:00')} · {nw.cap} places{nw.repeat > 1 ? ` · repeats weekly ×${nw.repeat}` : ''}</div>
+          <Button onClick={create}>Add to {T.Timetable}</Button>
         </div>
       );
     },
@@ -286,7 +283,7 @@ export default function OwnerApp({ sb, mobile, onSwitch }: { sb: SupabaseClient;
       return (
         <div style={{ padding: '16px 16px 28px', display: 'flex', flexDirection: 'column', gap: 12 }}>
           <h1 className="t-h1o">Bookings</h1>
-          <input type="search" aria-label="Search bookings" placeholder="Search name, email, class or instructor" value={bq} onChange={ev => setBq(ev.target.value)} className="input sm" />
+          <input type="search" aria-label="Search bookings" placeholder={`Search name, email, ${T.session} or ${T.provider}`} value={bq} onChange={ev => setBq(ev.target.value)} className="input sm" />
           <div className="hscroll" style={{ margin: '0 -16px', padding: '0 16px' }}>{[['all', 'All'], ['confirmed', 'Confirmed'], ['waitlisted', 'Waitlist'], ['cancelled', 'Cancelled'], ['attended', 'Attended']].map(([k, l]) => <Chip key={k} on={bStatus === k} label={l} onClick={() => setBStatus(k)} style={{ padding: '0 12px' }} />)}</div>
           <span className="t-meta">Showing bookings within two weeks of today</span>
           <div className="card-md col">
@@ -304,13 +301,13 @@ export default function OwnerApp({ sb, mobile, onSwitch }: { sb: SupabaseClient;
       const list = D.profiles.filter(u => u.role === 'customer' && (!ql || `${u.first} ${u.last} ${u.email}`.toLowerCase().includes(ql))).sort((a, b) => a.first.localeCompare(b.first));
       return (
         <div style={{ padding: '16px 16px 28px', display: 'flex', flexDirection: 'column', gap: 12 }}>
-          <h1 className="t-h1o">Customers</h1>
+          <h1 className="t-h1o">{T.Customers}</h1>
           <input type="search" aria-label="Search customers" placeholder="Search by name or email" value={cq} onChange={ev => setCq(ev.target.value)} className="input sm" />
           <div className="card-md col">
             {list.map(u => { const cr = e.activePasses(u.id).reduce((a, p) => a + e.bal(p.id), 0); return <button key={u.id} className="listbtn" style={{ padding: '10px 14px', gap: 12, justifyContent: 'flex-start' }} onClick={() => go('customer', { uid: u.id })}>
               <Avatar initials={((u.first[0] || '?') + (u.last[0] || '')).toUpperCase()} size={36} />
               <span style={{ flex: 1, display: 'flex', flexDirection: 'column', minWidth: 0 }}><span className="t-strong14">{u.first} {u.last}{!u.active ? ' (deactivated)' : ''}</span><span className="t-muted12" style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>{u.email}</span></span>
-              <span style={{ font: '500 12px/16px var(--font-body)', color: 'var(--brand-rose)', flex: 'none' }}>{cr ? `${cr} credits` : 'No pass'}</span>
+              <span style={{ font: '500 12px/16px var(--font-body)', color: 'var(--brand)', flex: 'none' }}>{cr ? `${cr} credits` : `No ${T.bundle}`}</span>
             </button>; })}
             {list.length === 0 && <span className="t-small" style={{ textAlign: 'center', padding: 20 }}>No customers match.</span>}
           </div>
@@ -333,12 +330,12 @@ export default function OwnerApp({ sb, mobile, onSwitch }: { sb: SupabaseClient;
             <span>{att} attended · {ns} no-show · {bks.filter(b => b.status === 'cancelled').length} cancelled</span><span style={{ color: 'var(--text-subtle)' }}>{u.marketing ? 'Opted in to marketing' : 'Essential messages only'}</span>
           </div>
           <div className="col" style={{ gap: 8 }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}><h2 className="t-h2s">Passes</h2><SmallButton tone="outline" onClick={() => act('grant_comp_credit', { p_user: u.id }, 'Complimentary credit granted.')}>+ Comp Credit</SmallButton></div>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}><h2 className="t-h2s">{T.Bundles}</h2><SmallButton tone="outline" onClick={() => act('grant_comp_credit', { p_user: u.id }, 'Complimentary credit granted.')}>+ Comp Credit</SmallButton></div>
             {passes.map(p => { const active = ms(p.expires) > now; return <div key={p.id} className="card-sm" style={{ padding: '12px 14px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10 }}>
               <div className="col"><span className="t-strong14">{e.prod(p.product).name}{p.comp ? ' (comp)' : ''}</span><span className="t-muted12">{e.bal(p.id)} / {p.total} credits · {active ? 'Expires ' : 'Expired '}{fmtTs(p.expires)}</span></div>
               {active && <SmallButton onClick={() => { setSel(p.id); setAdj({ delta: 1, reason: '', err: '' }); setSheet('adjust'); }}>Adjust</SmallButton>}
             </div>; })}
-            {passes.length === 0 && <span style={{ font: '400 13px/18px var(--font-body)', color: 'var(--text-muted)' }}>No passes.</span>}
+            {passes.length === 0 && <span style={{ font: '400 13px/18px var(--font-body)', color: 'var(--text-muted)' }}>No {T.bundles}.</span>}
           </div>
           {bks.length > 0 && <div className="col" style={{ gap: 8 }}><h2 className="t-h2s">Bookings</h2><div className="card-sm col">
             {bks.slice(0, 8).map(b => { const s = e.sess(b.session_id)!, x = st(b.status); return <button key={b.id} className="listbtn" style={{ padding: '10px 14px' }} onClick={() => { setSel(b.id); setSheet('booking'); }}>
@@ -348,12 +345,12 @@ export default function OwnerApp({ sb, mobile, onSwitch }: { sb: SupabaseClient;
           {pays.length > 0 && <div className="col" style={{ gap: 8 }}><h2 className="t-h2s">Payments</h2><div className="card-sm col">
             {pays.map(p => <div key={p.id} className="listrow" style={{ padding: '10px 14px', display: 'flex', justifyContent: 'space-between', gap: 8 }}>
               <span className="col" style={{ minWidth: 0 }}><span style={{ font: '500 13px/18px var(--font-body)', color: 'var(--text-strong)' }}>{p.label}</span><span style={{ font: '400 11px/16px var(--font-body)', color: 'var(--text-muted)' }}>{fmtTs(p.at)} · {st(p.status).label}</span></span>
-              <span style={{ font: '700 13px/18px var(--font-body)', color: 'var(--text-strong)', flex: 'none' }}>{gbp(p.amount)}</span>
+              <span style={{ font: '700 13px/18px var(--font-body)', color: 'var(--text-strong)', flex: 'none' }}>{money(p.amount)}</span>
             </div>)}
           </div></div>}
           <div className="col" style={{ gap: 8 }}><h2 className="t-h2s">Internal Notes</h2>
             <textarea className="input" rows={3} value={noteVal} onChange={ev => setNotes(ev.target.value)} placeholder="Injuries, preferences… (never shown to the customer)" aria-label="Internal notes" style={{ fontSize: 14, lineHeight: '20px' }} />
-            <SmallButton tone="rose" onClick={async () => { const r = await act('save_customer_note', { p_user: u.id, p_notes: noteVal }, 'Internal note saved (never shown to the customer).'); if (!r.err) setNotes(null); }} style={{ alignSelf: 'flex-end' }}>Save Note</SmallButton>
+            <SmallButton tone="brand" onClick={async () => { const r = await act('save_customer_note', { p_user: u.id, p_notes: noteVal }, 'Internal note saved (never shown to the customer).'); if (!r.err) setNotes(null); }} style={{ alignSelf: 'flex-end' }}>Save Note</SmallButton>
           </div>
           <Button variant="outline" fullWidth onClick={() => confirm(u.active ? `Deactivate ${u.first}’s account?` : `Reactivate ${u.first}’s account?`, u.active ? 'They won’t be able to sign in or book. Their history is kept.' : 'They’ll be able to sign in and book again.', u.active ? 'Deactivate' : 'Reactivate', () => act('set_customer_active', { p_user: u.id, p_active: !u.active }))}>{u.active ? 'Account active' : 'Account deactivated'} — Change</Button>
         </div>
@@ -362,20 +359,20 @@ export default function OwnerApp({ sb, mobile, onSwitch }: { sb: SupabaseClient;
 
     more: () => (
       <div style={{ padding: '16px 16px 28px', display: 'flex', flexDirection: 'column', gap: 14 }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}><Avatar initials={meLabel.ini} size={48} /><div className="col"><span style={{ font: '700 20px/26px var(--font-display)', color: 'var(--text-strong)' }}>{meLabel.name}</span><span style={{ font: '500 13px/18px var(--font-body)', color: 'var(--brand-rose)' }}>{meLabel.role}</span></div></div>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}><Avatar initials={meLabel.ini} size={48} /><div className="col"><span style={{ font: '700 20px/26px var(--font-display)', color: 'var(--text-strong)' }}>{meLabel.name}</span><span style={{ font: '500 13px/18px var(--font-body)', color: 'var(--brand)' }}>{meLabel.role}</span></div></div>
         <div className="card-md col">
-          <NavRow label="Appointment Requests" onClick={() => go('requests')} right={pend.length > 0 && <span style={{ minWidth: 22, height: 22, borderRadius: 11, background: 'var(--brand-rose)', color: '#fff', font: '600 12px/22px var(--font-body)', textAlign: 'center', padding: '0 6px' }}>{pend.length}</span>} />
-          <NavRow label="Events & Workshops" onClick={() => go('events')} />
-          <NavRow label="Passes & Pricing" onClick={() => go('products')} />
+          <NavRow label="Appointment Requests" onClick={() => go('requests')} right={pend.length > 0 && <span style={{ minWidth: 22, height: 22, borderRadius: 11, background: 'var(--brand)', color: '#fff', font: '600 12px/22px var(--font-body)', textAlign: 'center', padding: '0 6px' }}>{pend.length}</span>} />
+          {C.features.events && <NavRow label={`Events & ${T.Events}`} onClick={() => go('events')} />}
+          <NavRow label={`${T.Bundles} & Pricing`} onClick={() => go('products')} />
           <NavRow label="Payments" onClick={() => go('payments')} />
           <NavRow label="Reports & Export" onClick={() => go('reports')} />
-          <NavRow label="Classes" onClick={() => go('classes')} />
-          <NavRow label="Instructors" onClick={() => go('instructors')} />
-          <NavRow label="Studio Settings" onClick={() => go('settings')} />
+          <NavRow label={T.Sessions} onClick={() => go('classes')} />
+          <NavRow label={T.Providers} onClick={() => go('instructors')} />
+          <NavRow label={`${T.Venue} Settings`} onClick={() => go('settings')} />
           <NavRow label="Audit Log" onClick={() => go('audit')} />
         </div>
         <Button variant="outline" fullWidth onClick={() => { sb.auth.signOut(); setStack([]); setSheet(null); }}>Sign Out</Button>
-        {onSwitch && <button onClick={onSwitch} className="t-quiet">Switch to the Customer App</button>}
+        {onSwitch && <button onClick={onSwitch} className="t-quiet">Switch to the {T.Customer} App</button>}
       </div>
     ),
 
@@ -386,12 +383,12 @@ export default function OwnerApp({ sb, mobile, onSwitch }: { sb: SupabaseClient;
           {reqs.map(r => { const x = st(r.status); return (
             <div key={r.id} className="card-md" style={{ padding: 14, display: 'flex', flexDirection: 'column', gap: 6 }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}><span style={{ font: '600 15px/20px var(--font-body)', color: 'var(--text-strong)' }}>{e.userName(r.user_id)}</span><Pill tone={x}>{x.label.replace(' — not confirmed', '')}</Pill></div>
-              <span style={{ font: '600 13px/18px var(--font-body)', color: 'var(--brand-rose)' }}>{r.enquiry || e.svc(r.service)?.name || r.service}</span>
+              <span style={{ font: '600 13px/18px var(--font-body)', color: 'var(--brand)' }}>{r.enquiry || e.svc(r.service)?.name || r.service}</span>
               <span style={{ font: '400 13px/18px var(--font-body)', color: 'var(--text-body)' }}>{r.slot === 'Enquiry' ? 'General enquiry' : `Preferred ${fmtD(r.date)} · ${r.slot}`}</span>
               {r.msg && <span style={{ font: 'italic 400 13px/20px var(--font-body)', color: 'var(--text-body)' }}>“{r.msg}”</span>}
               <span style={{ font: '400 11px/16px var(--font-body)', color: 'var(--text-subtle)' }}>Received {fmtTsT(r.created)}</span>
               {r.status === 'pending' && <div style={{ display: 'flex', gap: 8, marginTop: 4 }}>
-                <SmallButton tone="rose" onClick={() => act('set_request_status', { p_request: r.id, p_status: 'accepted' }, 'Accepted — customer notified.')}>Accept</SmallButton>
+                <SmallButton tone="brand" onClick={() => act('set_request_status', { p_request: r.id, p_status: 'accepted' }, 'Accepted — customer notified.')}>Accept</SmallButton>
                 <SmallButton tone="outline" onClick={() => act('set_request_status', { p_request: r.id, p_status: 'declined' }, 'Declined — customer notified.')}>Decline</SmallButton>
               </div>}
               {r.status === 'accepted' && <SmallButton tone="outline" onClick={() => act('set_request_status', { p_request: r.id, p_status: 'completed' })} style={{ alignSelf: 'flex-start' }}>Mark Completed</SmallButton>}
@@ -405,9 +402,9 @@ export default function OwnerApp({ sb, mobile, onSwitch }: { sb: SupabaseClient;
       <div style={{ padding: '16px 16px 28px', display: 'flex', flexDirection: 'column', gap: 10 }}>
         {D.events.map(x => <div key={x.id} className="card-md" style={{ padding: 14, display: 'flex', flexDirection: 'column', gap: 6 }}>
           <span className="t-card">{x.name}</span>
-          <span className="t-muted12">{x.date ? `${fmtD(x.date)} · ${fmtT(hhmm(x.start_time!))}` : 'Dates on enquiry'} · {x.price == null ? 'On enquiry' : gbp(x.price) + (x.early != null ? ` · early-bird ${gbp(x.early)}` : '')}</span>
+          <span className="t-muted12">{x.date ? `${fmtD(x.date)} · ${fmtT(hhmm(x.start_time!))}` : 'Dates on enquiry'} · {x.price == null ? 'On enquiry' : money(x.price) + (x.early != null ? ` · early-bird ${money(x.early)}` : '')}</span>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-            <span style={{ font: '600 13px/18px var(--font-body)', color: 'var(--brand-rose)' }}>{x.cap ? `${e.evTaken(x.id)} / ${x.cap} booked` : 'Enquiries only'}</span>
+            <span style={{ font: '600 13px/18px var(--font-body)', color: 'var(--brand)' }}>{x.cap ? `${e.evTaken(x.id)} / ${x.cap} booked` : 'Enquiries only'}</span>
             <Toggle on={x.published} label={<span style={{ font: '500 12px/16px var(--font-body)', color: 'var(--text-body)' }}>{x.published ? 'Published' : 'Hidden'}</span>} onClick={() => act('set_event_published', { p_event: x.id, p_published: !x.published })} style={{ width: 'auto', gap: 8 }} />
           </div>
         </div>)}
@@ -416,18 +413,18 @@ export default function OwnerApp({ sb, mobile, onSwitch }: { sb: SupabaseClient;
 
     products: () => (
       <div style={{ padding: '16px 16px 28px', display: 'flex', flexDirection: 'column', gap: 10 }}>
-        <span style={{ font: '400 13px/20px var(--font-body)', color: 'var(--text-muted)' }}>Price changes apply to future purchases only. Existing passes keep their credits and expiry.</span>
+        <span style={{ font: '400 13px/20px var(--font-body)', color: 'var(--text-muted)' }}>Price changes apply to future purchases only. Existing {T.bundles} keep their credits and expiry.</span>
         {D.products.map(p => {
           const sold = D.payments.filter(x => x.kind === 'Pass' && x.product_id === p.id && x.status !== 'failed');
           const input = prices[p.id] ?? (p.price / 100).toFixed(2);
           const save = async () => { const v = parseFloat(input); if (isNaN(v) || v < 0) return toast('Enter a valid price.'); const r = await act('set_product_price', { p_product: p.id, p_price: Math.round(v * 100) }, 'Price updated for future purchases.'); if (!r.err) setPrices(({ [p.id]: _, ...rest }) => rest); };
           return (
             <div key={p.id} className="card-md" style={{ padding: 14, display: 'flex', flexDirection: 'column', gap: 8 }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}><span className="t-card">{p.name}</span><span style={{ font: '700 16px/21px var(--font-body)', color: 'var(--brand-rose)' }}>{gbp(p.price)}</span></div>
-              <span className="t-muted12">{p.credits} credits · {p.weeks} weeks · {p.scope === 'kids' ? 'Kids & Teens' : 'Adult classes'} · {sold.length} sold · {gbp(sold.reduce((a, x) => a + x.amount, 0))}</span>
+              <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}><span className="t-card">{p.name}</span><span style={{ font: '700 16px/21px var(--font-body)', color: 'var(--brand)' }}>{money(p.price)}</span></div>
+              <span className="t-muted12">{p.credits} credits · {p.weeks} weeks · {p.scope === 'kids' ? kidsCat || 'Kids' : `Adult ${T.sessions}`} · {sold.length} sold · {money(sold.reduce((a, x) => a + x.amount, 0))}</span>
               <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
-                <span style={{ font: '600 14px/20px var(--font-body)', color: 'var(--text-body)' }}>£</span>
-                <input inputMode="decimal" aria-label={`${p.name} price`} value={input} onChange={ev => setPrices({ ...prices, [p.id]: ev.target.value })} style={{ width: 90, height: 36, border: '1px solid #D1D5DB', borderRadius: 8, padding: '0 10px', font: '400 14px/20px var(--font-body)' }} />
+                <span style={{ font: '600 14px/20px var(--font-body)', color: 'var(--text-body)' }}>{C.currencySymbol}</span>
+                <input inputMode="decimal" aria-label={`${p.name} price`} value={input} onChange={ev => setPrices({ ...prices, [p.id]: ev.target.value })} style={{ width: 90, height: 36, border: '1px solid var(--border-input)', borderRadius: 8, padding: '0 10px', font: '400 14px/20px var(--font-body)' }} />
                 <SmallButton onClick={save}>Save</SmallButton>
                 <span style={{ flex: 1 }} />
                 <Toggle on={p.on_sale} label={<span style={{ font: '500 12px/16px var(--font-body)', color: 'var(--text-body)' }}>{p.on_sale ? 'On sale' : 'Not on sale'}</span>} onClick={() => act('set_product_on_sale', { p_product: p.id, p_on_sale: !p.on_sale })} style={{ width: 'auto', gap: 8 }} />
@@ -443,14 +440,14 @@ export default function OwnerApp({ sb, mobile, onSwitch }: { sb: SupabaseClient;
       return (
         <div style={{ padding: '16px 16px 28px', display: 'flex', flexDirection: 'column', gap: 10 }}>
           <input type="search" aria-label="Search payments" placeholder="Search name, item or reference" value={pq} onChange={ev => setPq(ev.target.value)} className="input sm" />
-          <span style={{ font: '500 12px/16px var(--font-body)', color: 'var(--brand-rose-ink)', background: 'var(--surface-blush)', borderRadius: 6, padding: '6px 10px' }}>Test mode — no real money moves</span>
+          <span style={{ font: '500 12px/16px var(--font-body)', color: 'var(--brand-ink)', background: 'var(--surface-blush)', borderRadius: 6, padding: '6px 10px' }}>Test mode — no real money moves</span>
           <div className="card-md col">
             {pays.map(p => { const x = st(p.status), name = e.userName(p.user_id); return <div key={p.id} className="listrow" style={{ padding: '10px 14px', display: 'flex', flexDirection: 'column', gap: 4 }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}><span style={{ font: '600 13px/18px var(--font-body)', color: 'var(--text-strong)' }}>{name}</span><span style={{ font: '700 13px/18px var(--font-body)', color: 'var(--text-strong)' }}>{gbp(p.amount)}</span></div>
+              <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}><span style={{ font: '600 13px/18px var(--font-body)', color: 'var(--text-strong)' }}>{name}</span><span style={{ font: '700 13px/18px var(--font-body)', color: 'var(--text-strong)' }}>{money(p.amount)}</span></div>
               <span className="t-muted12">{p.label}</span>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
                 <span style={{ font: '400 11px/16px var(--font-body)', color: 'var(--text-subtle)' }}>{fmtTsT(p.at)} · <span style={{ padding: '0 6px', borderRadius: 4, background: x.bg, color: x.fg, fontWeight: 600 }}>{x.label}</span></span>
-                {p.status === 'succeeded' && <button onClick={() => confirm(`Refund ${gbp(p.amount)} to ${name.split(' ')[0]}?`, `${p.label} · ${p.ref}. In test mode no money moves; in production this calls the payment provider and is confirmed by webhook.`, 'Issue Refund', () => act('refund_payment', { p_payment: p.id }, 'Refund recorded.'))} className="t-link" style={{ padding: '6px 0', fontSize: 12, lineHeight: '16px' }}>Refund</button>}
+                {p.status === 'succeeded' && <button onClick={() => confirm(`Refund ${money(p.amount)} to ${name.split(' ')[0]}?`, `${p.label} · ${p.ref}. In test mode no money moves; in production this calls the payment provider and is confirmed by webhook.`, 'Issue Refund', () => act('refund_payment', { p_payment: p.id }, 'Refund recorded.'))} className="t-link" style={{ padding: '6px 0', fontSize: 12, lineHeight: '16px' }}>Refund</button>}
               </div>
             </div>; })}
           </div>
@@ -472,29 +469,29 @@ export default function OwnerApp({ sb, mobile, onSwitch }: { sb: SupabaseClient;
       pastB.filter(b => ['attended', 'noshow'].includes(b.status)).forEach(b => { const n = e.cls(e.sess(b.session_id)!.cls).name; byCls[n] = (byCls[n] || 0) + 1; });
       const top = Object.entries(byCls).sort((a, b) => b[1] - a[1]).slice(0, 5), mx = top.length ? top[0][1] : 1;
       const passPays = pays.filter(p => p.kind === 'Pass');
-      const tiles: [string, string][] = [['Bookings', String(allB.length)], ['Classes run', String(pastS.length)], ['Avg occupancy', occ + '%'], ['Attendance rate', att + ns ? Math.round(att / (att + ns) * 100) + '%' : '—'],
-        ['Cancellation rate', allB.length ? Math.round(allB.filter(b => b.status === 'cancelled').length / allB.length * 100) + '%' : '—'], ['New customers', String(D.profiles.filter(u => u.role === 'customer' && ms(u.joined) >= from).length)]];
+      const tiles: [string, string][] = [['Bookings', String(allB.length)], [`${T.Sessions} run`, String(pastS.length)], ['Avg occupancy', occ + '%'], ['Attendance rate', att + ns ? Math.round(att / (att + ns) * 100) + '%' : '—'],
+        ['Cancellation rate', allB.length ? Math.round(allB.filter(b => b.status === 'cancelled').length / allB.length * 100) + '%' : '—'], [`New ${T.customers}`, String(D.profiles.filter(u => u.role === 'customer' && ms(u.joined) >= from).length)]];
       const exportCsv = async () => {
         await rpc('log_export', { p_days: period });
-        const rows = [['Booking ID', 'Customer', 'Email', 'Class', 'Date', 'Time', 'Instructor', 'Status', 'Method', 'Amount (GBP)']].concat(pastB.map(b => {
+        const rows = [['Booking ID', T.Customer, 'Email', T.Session, 'Date', 'Time', T.Provider, 'Status', 'Method', `Amount (${C.currency})`]].concat(pastB.map(b => {
           const s = e.sess(b.session_id)!, u = e.user(b.user_id);
           return [b.id, u ? `${u.first} ${u.last}` : '', u?.email || '', e.cls(s.cls).name, s.date, hhmm(s.start_time), e.ins(s.ins).name, b.status, b.method || '', (b.amount / 100).toFixed(2)];
         }));
-        download(`sonshine-bookings-last-${period}-days.csv`, rows.map(r => r.map(c => `"${String(c).replace(/"/g, '""')}"`).join(',')).join('\n'), 'text/csv');
+        download(`${C.id}-bookings-last-${period}-days.csv`, rows.map(r => r.map(c => `"${String(c).replace(/"/g, '""')}"`).join(',')).join('\n'), 'text/csv');
         toast('CSV downloaded.');
       };
       return (
         <div style={{ padding: '16px 16px 28px', display: 'flex', flexDirection: 'column', gap: 14 }}>
           <div style={{ display: 'flex', gap: 8 }}>{[7, 30, 90].map(n => <Chip key={n} on={period === n} label={`Last ${n} days`} onClick={() => setPeriod(n)} style={{ flex: 1, height: 36, fontSize: 12, padding: 0 }} />)}</div>
           <div style={{ borderRadius: 16, padding: 18, background: 'var(--brand-gradient)', color: '#fff', display: 'flex', flexDirection: 'column', gap: 6 }}>
-            <span style={{ font: '500 12px/16px var(--font-body)' }}>Net revenue (test mode)</span><span style={{ font: '700 34px/40px var(--font-display)' }}>{gbp(gross - refunds)}</span><span style={{ font: '400 12px/16px var(--font-body)' }}>{gbp(gross)} taken · −{gbp(refunds)} refunded</span>
+            <span style={{ font: '500 12px/16px var(--font-body)' }}>Net revenue (test mode)</span><span style={{ font: '700 34px/40px var(--font-display)' }}>{money(gross - refunds)}</span><span style={{ font: '400 12px/16px var(--font-body)' }}>{money(gross)} taken · −{money(refunds)} refunded</span>
           </div>
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
             {tiles.map(([l, v]) => <div key={l} className="card-sm" style={{ padding: '12px 14px' }}><div style={{ font: '500 12px/16px var(--font-body)', color: 'var(--text-muted)' }}>{l}</div><div style={{ font: '700 24px/30px var(--font-display)', color: 'var(--text-strong)' }}>{v}</div></div>)}
           </div>
-          <div className="card-sm" style={{ padding: '12px 14px', display: 'flex', justifyContent: 'space-between', font: '500 13px/20px var(--font-body)', color: 'var(--text-body)' }}><span>Pass sales</span><span style={{ fontWeight: 600, color: 'var(--text-strong)' }}>{passPays.length} · {gbp(passPays.reduce((a, p) => a + p.amount, 0))}</span></div>
+          <div className="card-sm" style={{ padding: '12px 14px', display: 'flex', justifyContent: 'space-between', font: '500 13px/20px var(--font-body)', color: 'var(--text-body)' }}><span>{T.Bundle} sales</span><span style={{ fontWeight: 600, color: 'var(--text-strong)' }}>{passPays.length} · {money(passPays.reduce((a, p) => a + p.amount, 0))}</span></div>
           {top.length > 0 && <div className="card-md" style={{ padding: 14, display: 'flex', flexDirection: 'column', gap: 10 }}>
-            <span style={{ font: '600 16px/22px var(--font-display)', color: 'var(--text-strong)' }}>Most Popular Classes</span>
+            <span style={{ font: '600 16px/22px var(--font-display)', color: 'var(--text-strong)' }}>Most Popular {T.Sessions}</span>
             {top.map(([name, n]) => <div key={name} className="col" style={{ gap: 4 }}><div style={{ display: 'flex', justifyContent: 'space-between', font: '500 13px/18px var(--font-body)', color: 'var(--text-body)' }}><span>{name}</span><span>{n}</span></div><div className="bar"><div style={{ width: Math.round(n / mx * 100) + '%' }} /></div></div>)}
           </div>}
           <Button variant="outline" fullWidth onClick={exportCsv}>Export Bookings CSV</Button>
@@ -505,8 +502,8 @@ export default function OwnerApp({ sb, mobile, onSwitch }: { sb: SupabaseClient;
     instructors: () => (
       <div style={{ padding: '16px 16px 28px', display: 'flex', flexDirection: 'column', gap: 8 }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
-          <span style={{ font: '400 13px/20px var(--font-body)', color: 'var(--text-muted)' }}>Hidden instructors don’t appear to customers.</span>
-          <SmallButton tone="rose" onClick={() => openIns()}>+ Add Instructor</SmallButton>
+          <span style={{ font: '400 13px/20px var(--font-body)', color: 'var(--text-muted)' }}>Hidden {T.providers} don’t appear to {T.customers}.</span>
+          <SmallButton tone="brand" onClick={() => openIns()}>+ Add {T.Provider}</SmallButton>
         </div>
         {D.instructors.map(i => <div key={i.id} onClick={() => openIns(i.id)} role="button" tabIndex={0} className="card-sm" style={{ padding: '12px 14px', display: 'flex', alignItems: 'center', gap: 12, cursor: 'pointer', opacity: i.active ? 1 : 0.6 }}>
           <Avatar initials={i.ini} size={40} />
@@ -518,23 +515,23 @@ export default function OwnerApp({ sb, mobile, onSwitch }: { sb: SupabaseClient;
 
     insEdit: () => {
       const save = async () => {
-        if (!inf.name.trim()) return setInf({ ...inf, err: 'Please enter the instructor’s name.' });
+        if (!inf.name.trim()) return setInf({ ...inf, err: `Please enter the ${T.provider}’s name.` });
         setInf({ ...inf, busy: true, err: '' });
         const r = await rpc('save_instructor', { p_id: inf.id || null, p_name: inf.name, p_role: inf.role, p_bio: inf.bio });
         if (r.err) return setInf(f => ({ ...f, busy: false, err: r.err! }));
-        setInf(f => ({ ...f, busy: false })); back(); toast(inf.id ? 'Instructor updated.' : `${inf.name.trim()} added to the team.`);
+        setInf(f => ({ ...f, busy: false })); back(); toast(inf.id ? `${T.Provider} updated.` : `${inf.name.trim()} added to the team.`);
       };
       const cur = inf.id ? D.instructors.find(i => i.id === inf.id) : undefined;
       const classCount = cur ? D.classes.filter(c => c.ins === cur.id && c.active).length : 0;
       return (
         <div style={{ padding: '20px 16px 28px', display: 'flex', flexDirection: 'column', gap: 14 }}>
           <label className="field">Name<input className="input" value={inf.name} onChange={ev => setInf({ ...inf, name: ev.target.value, err: '' })} placeholder="e.g. Amy Lee" /></label>
-          <label className="field">Role<input className="input" value={inf.role} onChange={ev => setInf({ ...inf, role: ev.target.value })} placeholder="Yoga Instructor" /></label>
+          <label className="field">Role<input className="input" value={inf.role} onChange={ev => setInf({ ...inf, role: ev.target.value })} placeholder={C.defaults.providerRole} /></label>
           <label className="field">Bio<textarea className="input" rows={4} value={inf.bio} onChange={ev => setInf({ ...inf, bio: ev.target.value })} placeholder="A sentence or two for the Meet the Team page" /></label>
-          {cur && <Toggle on={cur.active} label="Shown to customers" onClick={() => act('set_instructor_active', { p_ins: cur.id, p_active: !cur.active })} />}
+          {cur && <Toggle on={cur.active} label={`Shown to ${T.customers}`} onClick={() => act('set_instructor_active', { p_ins: cur.id, p_active: !cur.active })} />}
           <Err text={inf.err} />
-          <Button onClick={save} disabled={inf.busy}>{inf.busy ? 'Saving…' : inf.id ? 'Save Changes' : 'Add Instructor'}</Button>
-          {cur && <Button variant="outline" fullWidth onClick={() => confirm(`Remove ${cur.name}?`, classCount ? `${cur.name} is the instructor for ${classCount} class${classCount > 1 ? 'es' : ''}. They’ll be hidden rather than deleted, so past bookings stay intact — reassign their classes afterwards.` : 'If they’ve never taught a session they’ll be deleted; otherwise they’ll be hidden so past bookings stay intact.', 'Remove Instructor', async () => { const r = await rpc('remove_instructor', { p_id: cur.id }); toast(r.err || String(r.msg)); if (!r.err) back(); })}>Remove Instructor</Button>}
+          <Button onClick={save} disabled={inf.busy}>{inf.busy ? 'Saving…' : inf.id ? 'Save Changes' : `Add ${T.Provider}`}</Button>
+          {cur && <Button variant="outline" fullWidth onClick={() => confirm(`Remove ${cur.name}?`, classCount ? `${cur.name} is the ${T.provider} for ${classCount} ${classCount > 1 ? T.sessions : T.session}. They’ll be hidden rather than deleted, so past bookings stay intact — reassign their ${T.sessions} afterwards.` : 'If they’ve never taught a session they’ll be deleted; otherwise they’ll be hidden so past bookings stay intact.', `Remove ${T.Provider}`, async () => { const r = await rpc('remove_instructor', { p_id: cur.id }); toast(r.err || String(r.msg)); if (!r.err) back(); })}>Remove {T.Provider}</Button>}
         </div>
       );
     },
@@ -544,17 +541,17 @@ export default function OwnerApp({ sb, mobile, onSwitch }: { sb: SupabaseClient;
       return (
         <div style={{ padding: '16px 16px 28px', display: 'flex', flexDirection: 'column', gap: 8 }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
-            <span style={{ font: '400 13px/20px var(--font-body)', color: 'var(--text-muted)' }}>Add sessions for a class from the Timetable.</span>
-            <SmallButton tone="rose" onClick={() => openClass()}>+ Add Class</SmallButton>
+            <span style={{ font: '400 13px/20px var(--font-body)', color: 'var(--text-muted)' }}>Add sessions for a {T.session} from the {T.Timetable}.</span>
+            <SmallButton tone="brand" onClick={() => openClass()}>+ Add {T.Session}</SmallButton>
           </div>
           {list.map(c => <div key={c.id} onClick={() => openClass(c.id)} role="button" tabIndex={0} className="card-sm" style={{ padding: 10, display: 'flex', alignItems: 'center', gap: 12, cursor: 'pointer', opacity: c.active ? 1 : 0.6 }}>
             <img src={img(c.img)} alt="" style={{ width: 56, height: 56, borderRadius: 8, objectFit: 'cover', flex: 'none' }} />
             <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 2 }}>
               <span className="t-card">{c.name}{c.active ? '' : ' (archived)'}</span>
               <span className="t-muted12">{e.ins(c.ins).name} · {c.dur} min · {c.format}</span>
-              <span style={{ font: '600 12px/16px var(--font-body)', color: 'var(--brand-rose)' }}>{c.price === 0 ? 'Free' : gbp(c.price)}{c.pass ? ' or pass' : ''}</span>
+              <span style={{ font: '600 12px/16px var(--font-body)', color: 'var(--brand)' }}>{c.price === 0 ? 'Free' : money(c.price)}{c.pass ? ` or ${T.bundle}` : ''}</span>
             </div>
-            <span style={{ color: 'var(--brand-rose)', font: '400 20px/20px var(--font-body)' }}>›</span>
+            <span style={{ color: 'var(--brand)', font: '400 20px/20px var(--font-body)' }}>›</span>
           </div>)}
         </div>
       );
@@ -564,48 +561,48 @@ export default function OwnerApp({ sb, mobile, onSwitch }: { sb: SupabaseClient;
       const cur = cf2.id ? D.classes.find(c => c.id === cf2.id) : undefined;
       const f = cf2, set = (o: Partial<typeof EMPTY_CLASS>) => setCf2({ ...cf2, ...o, err: '' });
       const insOpts = D.instructors.filter(i => i.active || i.id === f.ins);
-      const cats = CATS.includes(f.cat) ? CATS : [...CATS, f.cat];
+      const cats = C.categories.includes(f.cat) ? C.categories : [...C.categories, f.cat];
       const photos: [string, string][] = PHOTOS.some(p => p[0] === f.img) ? PHOTOS : [[f.img, 'Current photo'], ...PHOTOS];
       const levels = [...new Set(D.classes.map(c => c.level))];
       const upcoming = cur ? D.sessions.filter(s => s.cls === cur.id && s.status !== 'cancelled' && e.start(s) > now).length : 0;
       const save = async () => {
         const price = parseFloat(f.price);
-        if (!f.name.trim()) return set({ err: 'Please enter a class name.' });
-        if (!f.ins) return set({ err: 'Please choose an instructor.' });
+        if (!f.name.trim()) return set({ err: `Please enter a ${T.session} name.` });
+        if (!f.ins) return set({ err: `Please choose an ${T.provider}.` });
         if (isNaN(price) || price < 0) return set({ err: 'Enter a valid price.' });
         setCf2({ ...f, busy: true, err: '' });
         const r = await rpc('save_class', { p_id: f.id || null, p_name: f.name, p_cat: f.cat, p_ins: f.ins, p_dur: Number(f.dur), p_level: f.level, p_price: Math.round(price * 100),
           p_pass: f.pass, p_format: f.format, p_img: f.img, p_descr: f.descr, p_access: f.access });
         if (r.err) return setCf2(x => ({ ...x, busy: false, err: r.err! }));
-        setCf2(x => ({ ...x, busy: false })); back(); toast(f.id ? 'Class updated.' : `${f.name.trim()} added — now add sessions from the Timetable.`);
+        setCf2(x => ({ ...x, busy: false })); back(); toast(f.id ? `${T.Session} updated.` : `${f.name.trim()} added — now add sessions from the ${T.Timetable}.`);
       };
       const half = { display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 } as const;
       return (
         <div style={{ padding: '20px 16px 28px', display: 'flex', flexDirection: 'column', gap: 14 }}>
           <img src={img(f.img)} alt="" style={{ width: '100%', height: 140, objectFit: 'cover', borderRadius: 12 }} />
           <label className="field">Photo<select className="input" value={f.img} onChange={ev => set({ img: ev.target.value })}>{photos.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></label>
-          <label className="field">Class name<input className="input" value={f.name} onChange={ev => set({ name: ev.target.value })} placeholder="e.g. Yin Yoga" /></label>
+          <label className="field">{T.Session} name<input className="input" value={f.name} onChange={ev => set({ name: ev.target.value })} placeholder="e.g. Yin Yoga" /></label>
           <div style={half}>
             <label className="field">Category<select className="input" value={f.cat} onChange={ev => set({ cat: ev.target.value })}>{cats.map(c => <option key={c} value={c}>{c}</option>)}</select></label>
-            <label className="field">Instructor<select className="input" value={f.ins} onChange={ev => set({ ins: ev.target.value })}><option value="">Choose…</option>{insOpts.map(i => <option key={i.id} value={i.id}>{i.name}</option>)}</select></label>
+            <label className="field">{T.Provider}<select className="input" value={f.ins} onChange={ev => set({ ins: ev.target.value })}><option value="">Choose…</option>{insOpts.map(i => <option key={i.id} value={i.id}>{i.name}</option>)}</select></label>
           </div>
           <div style={half}>
             <label className="field">Length (min)<input className="input" type="number" min={15} max={240} step={5} value={f.dur} onChange={ev => set({ dur: Number(ev.target.value) })} /></label>
-            <label className="field">Drop-in price (£)<input className="input" inputMode="decimal" value={f.price} onChange={ev => set({ price: ev.target.value })} /></label>
+            <label className="field">Drop-in price ({C.currencySymbol})<input className="input" inputMode="decimal" value={f.price} onChange={ev => set({ price: ev.target.value })} /></label>
           </div>
           <div style={half}>
             <label className="field">Format<select className="input" value={f.format} onChange={ev => set({ format: ev.target.value })}>{['In studio', 'Online', 'Hybrid'].map(x => <option key={x} value={x}>{x}</option>)}</select></label>
             <label className="field">Level<input className="input" list="class-levels" value={f.level} onChange={ev => set({ level: ev.target.value })} /><datalist id="class-levels">{levels.map(l => <option key={l} value={l} />)}</datalist></label>
           </div>
-          <Toggle on={f.pass} label="Can be booked with a class pass" sub={f.cat === 'Kids & Teens' ? 'Kids & Teens classes use the Kids Term Pass' : 'Adult 5 and 10 Class Passes'} onClick={() => set({ pass: !f.pass })} />
-          <label className="field">Description<textarea className="input" rows={4} value={f.descr} onChange={ev => set({ descr: ev.target.value })} placeholder="What to expect in this class" /></label>
+          <Toggle on={f.pass} label={`Can be booked with a ${T.bundleFull}`} sub={kidsCat && f.cat === kidsCat ? C.copy.kidsPassNames : C.copy.adultPassNames} onClick={() => set({ pass: !f.pass })} />
+          <label className="field">Description<textarea className="input" rows={4} value={f.descr} onChange={ev => set({ descr: ev.target.value })} placeholder={`What to expect in this ${T.session}`} /></label>
           <label className="field">Accessibility notes<textarea className="input" rows={2} value={f.access} onChange={ev => set({ access: ev.target.value })} placeholder="Props provided, seated options…" /></label>
           {cur && <span className="t-meta">Changes to the instructor and length apply to sessions you add from now on. Name, price and description update everywhere.</span>}
           <Err text={f.err} />
-          <Button onClick={save} disabled={f.busy}>{f.busy ? 'Saving…' : f.id ? 'Save Changes' : 'Add Class'}</Button>
+          <Button onClick={save} disabled={f.busy}>{f.busy ? 'Saving…' : f.id ? 'Save Changes' : `Add ${T.Session}`}</Button>
           {cur && (cur.active
-            ? <Button variant="outline" fullWidth onClick={() => confirm(`Remove ${cur.name}?`, upcoming ? `${cur.name} has ${upcoming} upcoming session${upcoming > 1 ? 's' : ''}. It will be archived (so booking history stays intact) and those sessions stay on the timetable until you cancel them.` : 'If it has never run it will be deleted; otherwise it will be archived so booking history stays intact.', 'Remove Class', async () => { const r = await rpc('remove_class', { p_id: cur.id }); toast(r.err || String(r.msg)); if (!r.err) back(); })}>Remove Class</Button>
-            : <Button variant="outline" fullWidth onClick={() => act('set_class_active', { p_id: cur.id, p_active: true }, `${cur.name} restored.`)}>Restore Class</Button>)}
+            ? <Button variant="outline" fullWidth onClick={() => confirm(`Remove ${cur.name}?`, upcoming ? `${cur.name} has ${upcoming} upcoming session${upcoming > 1 ? 's' : ''}. It will be archived (so booking history stays intact) and those sessions stay on the timetable until you cancel them.` : 'If it has never run it will be deleted; otherwise it will be archived so booking history stays intact.', `Remove ${T.Session}`, async () => { const r = await rpc('remove_class', { p_id: cur.id }); toast(r.err || String(r.msg)); if (!r.err) back(); })}>Remove {T.Session}</Button>
+            : <Button variant="outline" fullWidth onClick={() => act('set_class_active', { p_id: cur.id, p_active: true }, `${cur.name} restored.`)}>Restore {T.Session}</Button>)}
         </div>
       );
     },
@@ -617,19 +614,26 @@ export default function OwnerApp({ sb, mobile, onSwitch }: { sb: SupabaseClient;
         <div style={{ padding: '16px 16px 28px', display: 'flex', flexDirection: 'column', gap: 14 }}>
           <div className="card-md" style={{ padding: 14, display: 'flex', flexDirection: 'column', gap: 14 }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10 }}>
-              <span className="col"><span style={{ font: '500 14px/20px var(--font-body)', color: 'var(--text-strong)' }}>Cancellation notice</span><span style={{ font: '400 11px/16px var(--font-body)', color: 'var(--text-subtle)' }}>Hours before class for a free cancellation</span></span>
+              <span className="col"><span style={{ font: '500 14px/20px var(--font-body)', color: 'var(--text-strong)' }}>Cancellation notice</span><span style={{ font: '400 11px/16px var(--font-body)', color: 'var(--text-subtle)' }}>Hours before {T.session} for a free cancellation</span></span>
               <Stepper label="cancellation notice" value={`${S.cancel_hours}h`} onDec={() => S.cancel_hours > 0 && save({ cancel_hours: S.cancel_hours - 1 })} onInc={() => S.cancel_hours < 72 && save({ cancel_hours: S.cancel_hours + 1 })} />
             </div>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10 }}>
               <span className="col"><span style={{ font: '500 14px/20px var(--font-body)', color: 'var(--text-strong)' }}>Waitlist claim window</span><span style={{ font: '400 11px/16px var(--font-body)', color: 'var(--text-subtle)' }}>Time to claim an offered place</span></span>
               <Stepper label="claim window" value={`${S.offer_hours}h`} onDec={() => S.offer_hours > 1 && save({ offer_hours: S.offer_hours - 1 })} onInc={() => S.offer_hours < 24 && save({ offer_hours: S.offer_hours + 1 })} />
             </div>
-            <Toggle on={S.reminders} label="Class reminder emails" onClick={() => save({ reminders: !S.reminders })} />
+            <Toggle on={S.reminders} label={`${T.Session} reminder emails`} onClick={() => save({ reminders: !S.reminders })} />
+            {C.features.kidsPasses && S.kids_category !== undefined && <label style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10 }}>
+              <span className="col"><span style={{ font: '500 14px/20px var(--font-body)', color: 'var(--text-strong)' }}>Kids {T.bundle} covers</span><span style={{ font: '400 11px/16px var(--font-body)', color: 'var(--text-subtle)' }}>Category kids {T.bundles} can be used for</span></span>
+              <select value={S.kids_category ?? ''} onChange={ev => act('set_kids_category', { p_cat: ev.target.value || null }, 'Kids pass category updated.')} style={{ height: 40, maxWidth: 160, border: '1px solid var(--border-input)', borderRadius: 8, padding: '0 10px', font: '400 14px/20px var(--font-body)', background: '#fff' }}>
+                <option value="">No kids {T.bundles}</option>
+                {[...new Set([...C.categories, ...D.classes.map(c => c.cat)])].map(c => <option key={c} value={c}>{c}</option>)}
+              </select>
+            </label>}
           </div>
           <div className="card-md" style={{ padding: 14, display: 'flex', flexDirection: 'column', gap: 6, font: '400 13px/20px var(--font-body)', color: 'var(--text-body)' }}>
-            <span style={{ font: '600 16px/22px var(--font-display)', color: 'var(--text-strong)' }}>Studio Details</span><span>{STUDIO.name}</span><span>{STUDIO.address}</span><span>{STUDIO.email}</span><span>Time zone {STUDIO.tz} · Currency {STUDIO.currency}</span>
+            <span style={{ font: '600 16px/22px var(--font-display)', color: 'var(--text-strong)' }}>{T.Venue} Details</span><span>{C.name}</span><span>{C.venue.address}</span><span>{C.contact.email}</span><span>Time zone {C.timeZone} · Currency {C.currency} ({C.currencySymbol})</span>
           </div>
-          {me!.role === 'owner' && <Button variant="outline" fullWidth onClick={() => confirm('Reset demonstration data?', 'All bookings, passes, payments and requests are replaced with a fresh demo set built around today. The audit log is kept. Don’t use this once the studio is live.', 'Reset Demo', () => act('reset_demo', {}, 'Demo data reset.'))}>Reset Demo Data</Button>}
+          {me!.role === 'owner' && <Button variant="outline" fullWidth onClick={() => confirm('Reset demonstration data?', `All bookings, passes, payments and requests are replaced with a fresh demo set built around today. The audit log is kept. Don’t use this once the ${T.venue} is live.`, 'Reset Demo', () => act('reset_demo', {}, 'Demo data reset.'))}>Reset Demo Data</Button>}
         </div>
       );
     },
@@ -685,7 +689,7 @@ export default function OwnerApp({ sb, mobile, onSwitch }: { sb: SupabaseClient;
         <span style={{ font: '400 14px/20px var(--font-body)', color: 'var(--text-body)' }}>{e.prod(p.product).name} · current balance {bal}</span>
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 16 }}>
           <button className="step" style={{ width: 48, height: 48, borderRadius: 10, fontSize: 20 }} aria-label="Decrease" onClick={() => setAdj({ ...adj, delta: adj.delta - 1 === 0 ? -1 : adj.delta - 1, err: '' })}>−</button>
-          <span style={{ font: '700 32px/40px var(--font-display)', color: 'var(--brand-rose)', minWidth: 60, textAlign: 'center' }}>{(adj.delta > 0 ? '+' : '') + adj.delta}</span>
+          <span style={{ font: '700 32px/40px var(--font-display)', color: 'var(--brand)', minWidth: 60, textAlign: 'center' }}>{(adj.delta > 0 ? '+' : '') + adj.delta}</span>
           <button className="step" style={{ width: 48, height: 48, borderRadius: 10, fontSize: 20 }} aria-label="Increase" onClick={() => setAdj({ ...adj, delta: adj.delta + 1 === 0 ? 1 : adj.delta + 1, err: '' })}>+</button>
         </div>
         <span style={{ font: '500 13px/18px var(--font-body)', color: 'var(--text-muted)', textAlign: 'center' }}>New balance: {bal + adj.delta}</span>
@@ -698,17 +702,17 @@ export default function OwnerApp({ sb, mobile, onSwitch }: { sb: SupabaseClient;
 
   const title = TITLES[scr] || '';
   return (
-    <Phone mobile={mobile} dark label="Studio Management">
-      {isTab && <div style={{ height: 60, flex: 'none', display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '0 16px', background: '#0F172A', color: '#fff' }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}><img src={IMG.logo} alt="Sonshine Hollistic" style={{ height: 36, background: '#fff', borderRadius: 8, padding: '3px 6px' }} /><span style={{ font: '600 13px/18px var(--font-body)' }}>Studio</span></div>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}><span style={{ font: '500 12px/16px var(--font-body)', color: '#D1D5DB' }}>{meLabel.role}</span><Avatar initials={meLabel.ini} size={34} /></div>
+    <Phone mobile={mobile} dark label={T.management}>
+      {isTab && <div style={{ height: 60, flex: 'none', display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '0 16px', background: 'var(--surface-dark)', color: '#fff' }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}><img src={IMG.logo} alt={C.name} style={{ height: 36, background: '#fff', borderRadius: 8, padding: '3px 6px' }} /><span style={{ font: '600 13px/18px var(--font-body)' }}>{T.Venue}</span></div>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}><span style={{ font: '500 12px/16px var(--font-body)', color: 'var(--border-input)' }}>{meLabel.role}</span><Avatar initials={meLabel.ini} size={34} /></div>
       </div>}
       {!isTab && <BackHeader title={title} onBack={back} dark />}
       <Scroll ref={scrollRef}>{(screens[scr] || Missing)()}</Scroll>
       <Toast text={toastText} />
       <TabBar label="Studio" mobile={mobile} active={scr} onPick={tab} tabs={[
-        { key: 'dash', label: 'Dashboard', icon: ICONS.dash }, { key: 'sessions', label: 'Timetable', icon: ICONS.calendar }, { key: 'bookings', label: 'Bookings', icon: ICONS.check },
-        { key: 'customers', label: 'Customers', icon: ICONS.people }, { key: 'more', label: 'More', icon: ICONS.more }]} />
+        { key: 'dash', label: 'Dashboard', icon: ICONS.dash }, { key: 'sessions', label: T.Timetable, icon: ICONS.calendar }, { key: 'bookings', label: 'Bookings', icon: ICONS.check },
+        { key: 'customers', label: T.Customers, icon: ICONS.people }, { key: 'more', label: 'More', icon: ICONS.more }]} />
       <Sheet open={!!sheet} onClose={() => setSheet(null)} mobile={mobile}>{sheet && sheets[sheet]()}</Sheet>
     </Phone>
   );

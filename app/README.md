@@ -18,7 +18,9 @@ npm run dev      # http://localhost:5173
 npm run build    # static files in dist/, deploy to any static host (Netlify, Vercel, Cloudflare Pages…)
 ```
 
-`.env` points at the **Sonshine Holistic** Supabase project (`klaouirswcctyjnkllhr`). The publishable key is meant to be public: every rule is enforced in the database.
+The app is a white-label template: branding, wording and business details come from a client folder in [`../clients`](../clients/README.md), chosen with `CLIENT=<id>` (default `sonshine`).
+
+`clients/sonshine/.env` points at the **Sonshine Holistic** Supabase project (`klaouirswcctyjnkllhr`). The publishable key is meant to be public: every rule is enforced in the database.
 
 ## Backend (`../supabase/migrations`)
 

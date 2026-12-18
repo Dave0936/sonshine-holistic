@@ -3,17 +3,18 @@ import CustomerApp from './customer/CustomerApp';
 import OwnerApp from './owner/OwnerApp';
 import { makeClient } from './lib/studio';
 import { IMG } from './lib/format';
+import { C, T } from './config';
 
-const customerClient = makeClient('sonshine-customer');
-const ownerClient = makeClient('sonshine-owner');
+const customerClient = makeClient(C.id + '-customer');
+const ownerClient = makeClient(C.id + '-owner');
 
-// ?app=owner opens Studio Management on a phone; ?layout=customer|owner shows one phone on a computer.
+// ?app=owner opens the management app on a phone; ?layout=customer|owner shows one phone on a computer.
 const params = new URLSearchParams(location.search);
 
 // Staff who sign in on the customer side are signed in to Studio Management instead.
 const staffSignIn = (show: () => void) => async (email: string, password: string) => {
   const { error } = await ownerClient.auth.signInWithPassword({ email, password });
-  if (error) return 'Couldn’t open Studio Management — please sign in there directly.';
+  if (error) return `Couldn’t open ${T.management} — please sign in there directly.`;
   show();
   return null;
 };
@@ -35,23 +36,23 @@ export default function App() {
     <div style={{ minHeight: '100vh', background: 'var(--surface-blush)', padding: '32px 20px 72px', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 28 }}>
       <header style={{ width: '100%', maxWidth: 900, display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 16 }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
-          <img src={IMG.logo} alt="Sonshine Hollistic" style={{ height: 56, background: '#fff', borderRadius: 12, padding: '6px 10px', boxShadow: '0 4px 6px -1px rgba(0,0,0,.08)' }} />
+          <img src={IMG.logo} alt={C.name} style={{ height: 56, background: '#fff', borderRadius: 12, padding: '6px 10px', boxShadow: '0 4px 6px -1px rgba(0,0,0,.08)' }} />
           <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
-            <span style={{ font: '700 24px/30px var(--font-display)', color: 'var(--text-strong)' }}>Sonshine Hollistic App</span>
-            <span style={{ font: '400 14px/20px var(--font-body)', color: 'var(--text-muted)' }}>Customer booking app and studio management, sharing one booking system</span>
+            <span style={{ font: '700 24px/30px var(--font-display)', color: 'var(--text-strong)' }}>{C.appTitle}</span>
+            <span style={{ font: '400 14px/20px var(--font-body)', color: 'var(--text-muted)' }}>{`${T.Customer} booking app and ${T.venue} management, sharing one booking system`}</span>
           </div>
         </div>
-        <div style={{ font: '500 12px/18px var(--font-body)', color: 'var(--brand-rose-ink)', background: '#fff', borderRadius: 8, padding: '8px 12px', maxWidth: 340, boxShadow: '0 1px 2px rgba(0,0,0,.05)' }}>
-          Demo data — prices, dates and capacities are demonstration values. Payments are test mode only. Try emma@demo.test or son@demo.test · password demo1234
-        </div>
+        {C.demo && <div style={{ font: '500 12px/18px var(--font-body)', color: 'var(--brand-ink)', background: '#fff', borderRadius: 8, padding: '8px 12px', maxWidth: 340, boxShadow: '0 1px 2px rgba(0,0,0,.05)' }}>
+          {C.demo.banner}
+        </div>}
       </header>
       <div style={{ display: 'flex', flexWrap: 'wrap', gap: 56, justifyContent: 'center', alignItems: 'flex-start' }}>
         {layout !== 'owner' && <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 14 }}>
-          <span style={{ font: '600 12px/20px var(--font-body)', letterSpacing: '.08em', textTransform: 'uppercase', color: '#fff', background: 'var(--brand-rose)', borderRadius: 6, padding: '4px 12px' }}>Customer App</span>
-          <CustomerApp sb={customerClient} mobile={false} onStaffSignIn={staffSignIn(() => document.querySelector('[aria-label="Studio Management"]')?.scrollIntoView({ behavior: 'smooth' }))} />
+          <span style={{ font: '600 12px/20px var(--font-body)', letterSpacing: '.08em', textTransform: 'uppercase', color: '#fff', background: 'var(--brand)', borderRadius: 6, padding: '4px 12px' }}>{T.Customer} App</span>
+          <CustomerApp sb={customerClient} mobile={false} onStaffSignIn={staffSignIn(() => document.querySelector(`[aria-label="${T.management}"]`)?.scrollIntoView({ behavior: 'smooth' }))} />
         </div>}
         {layout !== 'customer' && <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 14 }}>
-          <span style={{ font: '600 12px/20px var(--font-body)', letterSpacing: '.08em', textTransform: 'uppercase', color: '#fff', background: '#0F172A', borderRadius: 6, padding: '4px 12px' }}>Studio Management</span>
+          <span style={{ font: '600 12px/20px var(--font-body)', letterSpacing: '.08em', textTransform: 'uppercase', color: '#fff', background: 'var(--surface-dark)', borderRadius: 6, padding: '4px 12px' }}>{T.management}</span>
           <OwnerApp sb={ownerClient} mobile={false} />
         </div>}
       </div>

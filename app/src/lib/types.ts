@@ -3,7 +3,8 @@ export type Role = 'customer' | 'admin' | 'owner';
 export type Format = 'In studio' | 'Online' | 'Hybrid';
 export type BookingStatus = 'confirmed' | 'waitlisted' | 'offered' | 'attended' | 'noshow' | 'cancelled';
 
-export interface Settings { cancel_hours: number; offer_hours: number; reminders: boolean }
+// kids_category arrives with the 20261218 migration; until then the client config's kidsCategory is used.
+export interface Settings { cancel_hours: number; offer_hours: number; reminders: boolean; kids_category?: string | null }
 export interface Instructor { id: string; name: string; role: string; ini: string; bio: string; active: boolean; sort: number }
 export interface ClassRow { id: string; name: string; cat: string; ins: string; dur: number; level: string; price: number; pass: boolean; format: Format; img: string; descr: string; access: string; active: boolean }
 export interface Product { id: string; name: string; descr: string; price: number; credits: number; weeks: number; scope: 'adult' | 'kids'; on_sale: boolean; sort: number }
