@@ -34,7 +34,11 @@ The app is a white-label template: branding, wording and business details come f
 - Each action (`worker/engine`) reads what it needs, decides, then writes everything in one batch that D1 applies all-or-nothing. If someone else changed the same booking or payment in between, the batch is refused and the action is retried with fresh data. Loser of a race for the last place gets "This class is now full" and is not charged.
 - **What each person can see** is decided in the Worker (`worker/snapshot.ts`): customers get their own bookings, passes and payments, and joining links only for classes they have a confirmed place in. Staff get everything, including internal notes.
 - **Both apps refresh every 30 seconds**, when you come back to them, and straight after every change you make.
-- A **cron job** every 15 minutes lapses unanswered waitlist offers and offers the place to the next person.
+- A **cron job** every 15 minutes lapses unanswered waitlist offers and offers the place to the next person, queues class reminders, and sends queued emails.
+- **Class reminders:** each confirmed booking gets one email in the 24 hours before its class, when reminders are on in Studio Settings and the customer hasn't turned them off in Profile. People who booked within 3 hours of the start don't get one. `reminders_sent` makes sure nobody gets two.
+- **Emails are queued** (`email_queue`) in the same batch as the change they describe, sent straight after the action, and the cron job sends anything left over. That keeps each request inside the Worker's limits even when closing the studio emails dozens of people.
+- **Closed dates** (Studio Settings): closing the studio for some days cancels the classes on them, returns credits and payments, and emails everyone booked. New sessions can't be added on closed days, and customers see the closure on the timetable. Reopening doesn't bring cancelled classes back.
+- **Time off and cover** (an instructor's page): hand their classes between two dates to another instructor, or cancel them. A class isn't handed to someone already teaching at that time. Everyone booked is emailed.
 
 ## Sign-in
 
@@ -73,6 +77,6 @@ For a live studio, in `clients/<id>/wrangler.toml`:
 ## Before launch
 
 - **Payments are simulated test payments.** Test card choice "4242" succeeds and "0002" declines. To take real money, connect Stripe Checkout and confirm payments by webhook in the Worker, replacing `testPayment` in `worker/engine/core.ts`.
-- **Email:** only sign-in codes are emailed (through Resend). Class reminders and booking emails are not sent yet: they only appear as in-app notifications.
+- **Email** goes through Resend: sign-in codes, class reminders, and emails when the studio cancels a class or changes its instructor. Without `RESEND_API_KEY` they are only logged in the `outbox` table. Booking confirmations are still in-app notifications only. Demo accounts (`@demo.test`) are never emailed.
 - **Prices, capacities, the timetable and the policy wording are placeholders** for the studio to confirm. The exceptions are the sound healing and reiki prices, which come from the studio's website.
 - **Remove the demo data:** with `DEMO_AUTH = "false"` nothing is seeded and Reset Demo is refused. Start the live studio on a fresh database.

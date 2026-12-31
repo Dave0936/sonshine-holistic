@@ -45,6 +45,8 @@ export default function OwnerApp({ sb, mobile, onSwitch }: { sb: StudioClient; m
   const [period, setPeriod] = useState(30);
   const [cf2, setCf2] = useState(EMPTY_CLASS);
   const [inf, setInf] = useState(EMPTY_INS);
+  const [clo, setClo] = useState({ from: todayIso(), to: todayIso(), reason: '' });
+  const [cov, setCov] = useState({ from: todayIso(), to: todayIso(), who: '' });
 
   const toast = (m: string) => { clearTimeout(toastTimer.current); setToastText(m); toastTimer.current = setTimeout(() => setToastText(''), 3200); };
   const go = (screen: string, p: Record<string, string> = {}) => { setStack(s => [...s, nav]); setNav({ screen, p }); setSheet(null); setNotes(null); };
@@ -131,6 +133,61 @@ export default function OwnerApp({ sb, mobile, onSwitch }: { sb: StudioClient; m
   };
 
   // ---------------------------------------------------------------- screens
+  // Sessions between two dates that are still to come, and how many people hold places on them.
+  const affected = (from: string, to: string, ins?: string) => {
+    const list = D.sessions.filter(s => s.date >= from && s.date <= to && s.status !== 'cancelled' && e.start(s) > now && (!ins || s.ins === ins));
+    const people = new Set(D.bookings.filter(b => ['confirmed', 'offered', 'waitlisted'].includes(b.status) && list.some(s => s.id === b.session_id)).map(b => b.user_id)).size;
+    return { n: list.length, people, label: `${list.length} ${list.length === 1 ? T.session : T.sessions}` };
+  };
+  const dateIn = (v: string, set: (d: string) => void, label: string, min = today) => <label className="field" style={{ flex: 1, minWidth: 0 }}>{label}
+    <input className="input" type="date" min={min} value={v} onChange={ev => ev.target.value && set(ev.target.value)} style={{ fontSize: 15, padding: '0 12px' }} /></label>;
+  const range = (a: string, b: string) => (a === b ? fmtD(a) : `${fmtD(a)} to ${fmtD(b)}`);
+
+  const closedCard = () => {
+    const to = clo.to < clo.from ? clo.from : clo.to, hit = affected(clo.from, to);
+    const add = () => confirm(`Close the ${T.venue} ${range(clo.from, to)}?`,
+      hit.n ? `${hit.label} on those days will be cancelled. ${hit.people} ${hit.people === 1 ? T.customer : T.customers} will be emailed, with any credit or payment returned. This can’t be undone.` : `There are no ${T.sessions} on those days yet. New ones can’t be added while it’s closed.`,
+      hit.n ? `Close & Cancel ${hit.n}` : `Close the ${T.Venue}`,
+      async () => { const r = await act('add_closure', { p_start: clo.from, p_end: to, p_reason: clo.reason }); if (!r.err) { toast(Number(r.cancelled) ? `${T.Venue} closed. ${r.cancelled} ${Number(r.cancelled) === 1 ? T.session : T.sessions} cancelled and ${T.customers} emailed.` : `${T.Venue} closed ${range(clo.from, to)}.`); setClo({ from: today, to: today, reason: '' }); } });
+    const upcoming = (D.closures ?? []).filter(x => x.end_date >= today);
+    return (
+      <div className="card-md" style={{ padding: 14, display: 'flex', flexDirection: 'column', gap: 12 }}>
+        <span className="col"><span style={{ font: '600 16px/22px var(--font-display)', color: 'var(--text-strong)' }}>Closed Dates</span><span style={{ font: '400 12px/16px var(--font-body)', color: 'var(--text-subtle)' }}>Holidays and days the {T.venue} is shut. {T.Customers} see them on the {T.timetable}.</span></span>
+        {upcoming.map(x => <div key={x.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, padding: '8px 0', borderTop: '1px solid var(--border-default)' }}>
+          <span className="col" style={{ minWidth: 0 }}><span className="t-strong14">{range(x.start_date, x.end_date)}</span>{x.reason && <span className="t-muted12">{x.reason}</span>}</span>
+          <SmallButton tone="outline" onClick={() => confirm('Open these days again?', `${T.Sessions} that were cancelled stay cancelled. You can add new ones from the ${T.timetable}.`, 'Reopen', () => act('remove_closure', { p_id: x.id }, `${T.Venue} open again ${range(x.start_date, x.end_date)}.`))}>Reopen</SmallButton>
+        </div>)}
+        <div style={{ display: 'flex', gap: 10 }}>{dateIn(clo.from, d => setClo({ ...clo, from: d, to: clo.to < d ? d : clo.to }), 'First day')}{dateIn(to, d => setClo({ ...clo, to: d }), 'Last day', clo.from)}</div>
+        <label className="field">Reason (shown to {T.customers})<input className="input" value={clo.reason} maxLength={80} onChange={ev => setClo({ ...clo, reason: ev.target.value })} placeholder="e.g. Christmas break" style={{ fontSize: 15, padding: '0 12px' }} /></label>
+        <span className="t-muted12">{hit.n ? `${hit.label} on those days, with ${hit.people} ${hit.people === 1 ? T.customer : T.customers} booked.` : `No ${T.sessions} on those days.`}</span>
+        <Button variant="outline" fullWidth onClick={add}>Close the {T.Venue} on These Days</Button>
+      </div>
+    );
+  };
+
+  const coverCard = (ins: { id: string; name: string }) => {
+    const to = cov.to < cov.from ? cov.from : cov.to, hit = affected(cov.from, to, ins.id);
+    const first = ins.name.split(' ')[0], who = D.instructors.find(i => i.id === cov.who);
+    const others = D.instructors.filter(i => i.active && i.id !== ins.id);
+    const go2 = () => confirm(who ? `Hand ${first}’s ${T.sessions} to ${who.name}?` : `Cancel ${first}’s ${T.sessions}?`,
+      who ? `${hit.label} ${range(cov.from, to)} move to ${who.name}. Everyone booked is emailed. Any ${T.session} ${who.name} can’t take because they already teach then stays with ${first}.`
+        : `${hit.label} ${range(cov.from, to)} will be cancelled. ${hit.people} ${hit.people === 1 ? T.customer : T.customers} will be emailed, with any credit or payment returned. This can’t be undone.`,
+      who ? 'Hand Over' : `Cancel ${hit.n}`,
+      async () => { const r = await act('cover_instructor', { p_from: ins.id, p_to: who?.id ?? null, p_start: cov.from, p_end: to }); if (!r.err) { toast(String(r.msg)); setCov({ from: today, to: today, who: '' }); } });
+    return (
+      <div className="card-md" style={{ padding: 14, display: 'flex', flexDirection: 'column', gap: 12 }}>
+        <span className="col"><span style={{ font: '600 16px/22px var(--font-display)', color: 'var(--text-strong)' }}>Time Off & Cover</span><span style={{ font: '400 12px/16px var(--font-body)', color: 'var(--text-subtle)' }}>Hand {first}’s {T.sessions} to someone else while they’re away, or cancel them.</span></span>
+        <div style={{ display: 'flex', gap: 10 }}>{dateIn(cov.from, d => setCov({ ...cov, from: d, to: cov.to < d ? d : cov.to }), 'First day')}{dateIn(to, d => setCov({ ...cov, to: d }), 'Last day', cov.from)}</div>
+        <label className="field">Who covers<select className="input" value={cov.who} onChange={ev => setCov({ ...cov, who: ev.target.value })}>
+          <option value="">No one: cancel the {T.sessions}</option>
+          {others.map(i => <option key={i.id} value={i.id}>{i.name}</option>)}
+        </select></label>
+        <span className="t-muted12">{hit.n ? `${first} teaches ${hit.label} then, with ${hit.people} ${hit.people === 1 ? T.customer : T.customers} booked.` : `${first} has no ${T.sessions} on those days.`}</span>
+        <Button variant="outline" fullWidth disabled={!hit.n} onClick={go2}>{who ? `Hand to ${who.name}` : `Cancel ${first}’s ${T.Sessions}`}</Button>
+      </div>
+    );
+  };
+
   const screens: Record<string, () => ReactNode> = {
     dash: () => {
       const todayS = D.sessions.filter(s => s.date === today).sort((a, b) => e.start(a) - e.start(b));
@@ -257,7 +314,7 @@ export default function OwnerApp({ sb, mobile, onSwitch }: { sb: StudioClient; m
         if (!nw.start || !nw.cap || nw.cap < 1) return toast('Please add a start time and capacity.');
         const r = await rpc('create_sessions', { p_cls: nw.cls, p_date: nw.date, p_start: nw.start, p_cap: nw.cap, p_repeat: nw.repeat });
         if (r.err) return toast(r.err);
-        setDay(nw.date); back(); const n = Number(r.count) || 1; toast(`${n} session${n > 1 ? 's' : ''} added to the ${T.timetable}.`);
+        setDay(nw.date); back(); const n = Number(r.count) || 1, sk = Number(r.skipped) || 0; toast(`${n} session${n > 1 ? 's' : ''} added to the ${T.timetable}.${sk ? ` ${sk} skipped: the ${T.venue} is closed then.` : ''}`);
       };
       return (
         <div style={{ padding: '20px 16px 28px', display: 'flex', flexDirection: 'column', gap: 14 }}>
@@ -269,6 +326,7 @@ export default function OwnerApp({ sb, mobile, onSwitch }: { sb: StudioClient; m
           </div>
           <label className="field">Repeat<select className="input" value={nw.repeat} onChange={ev => setNw({ ...nw, repeat: Number(ev.target.value) })}>{[1, 4, 8, 12].map(n => <option key={n} value={n}>{n === 1 ? 'Just once' : `Weekly for ${n} weeks`}</option>)}</select></label>
           <div className="blush" style={{ padding: '12px 14px', font: '500 13px/20px var(--font-body)', color: 'var(--brand-ink)' }}>{c?.name} · {fmtD(nw.date)} at {fmtT(nw.start || '00:00')} · {nw.cap} places{nw.repeat > 1 ? ` · repeats weekly ×${nw.repeat}` : ''}</div>
+          {e.closedOn(nw.date) && <div className="note">The {T.venue} is closed on {fmtD(nw.date)}{e.closedOn(nw.date)!.reason ? ` (${e.closedOn(nw.date)!.reason})` : ''}, so that date will be skipped.</div>}
           <Button onClick={create}>Add to {T.Timetable}</Button>
         </div>
       );
@@ -533,6 +591,7 @@ export default function OwnerApp({ sb, mobile, onSwitch }: { sb: StudioClient; m
           {cur && <Toggle on={cur.active} label={`Shown to ${T.customers}`} onClick={() => act('set_instructor_active', { p_ins: cur.id, p_active: !cur.active })} />}
           <Err text={inf.err} />
           <Button onClick={save} disabled={inf.busy}>{inf.busy ? 'Saving…' : inf.id ? 'Save Changes' : `Add ${T.Provider}`}</Button>
+          {cur && coverCard(cur)}
           {cur && <Button variant="outline" fullWidth onClick={() => confirm(`Remove ${cur.name}?`, classCount ? `${cur.name} is the ${T.provider} for ${classCount} ${classCount > 1 ? T.sessions : T.session}. They’ll be hidden rather than deleted, so past bookings stay intact — reassign their ${T.sessions} afterwards.` : 'If they’ve never taught a session they’ll be deleted; otherwise they’ll be hidden so past bookings stay intact.', `Remove ${T.Provider}`, async () => { const r = await rpc('remove_instructor', { p_id: cur.id }); toast(r.err || String(r.msg)); if (!r.err) back(); })}>Remove {T.Provider}</Button>}
         </div>
       );
@@ -623,7 +682,7 @@ export default function OwnerApp({ sb, mobile, onSwitch }: { sb: StudioClient; m
               <span className="col"><span style={{ font: '500 14px/20px var(--font-body)', color: 'var(--text-strong)' }}>Waitlist claim window</span><span style={{ font: '400 11px/16px var(--font-body)', color: 'var(--text-subtle)' }}>Time to claim an offered place</span></span>
               <Stepper label="claim window" value={`${S.offer_hours}h`} onDec={() => S.offer_hours > 1 && save({ offer_hours: S.offer_hours - 1 })} onInc={() => S.offer_hours < 24 && save({ offer_hours: S.offer_hours + 1 })} />
             </div>
-            <Toggle on={S.reminders} label={`${T.Session} reminder emails`} onClick={() => save({ reminders: !S.reminders })} />
+            <Toggle on={S.reminders} label={`${T.Session} reminder emails`} sub={`Sent 24 hours before, unless the ${T.customer} has turned them off`} onClick={() => save({ reminders: !S.reminders })} />
             {C.features.kidsPasses && S.kids_category !== undefined && <label style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10 }}>
               <span className="col"><span style={{ font: '500 14px/20px var(--font-body)', color: 'var(--text-strong)' }}>Kids {T.bundle} covers</span><span style={{ font: '400 11px/16px var(--font-body)', color: 'var(--text-subtle)' }}>Category kids {T.bundles} can be used for</span></span>
               <select value={S.kids_category ?? ''} onChange={ev => act('set_kids_category', { p_cat: ev.target.value || null }, 'Kids pass category updated.')} style={{ height: 40, maxWidth: 160, border: '1px solid var(--border-input)', borderRadius: 8, padding: '0 10px', font: '400 14px/20px var(--font-body)', background: '#fff' }}>
@@ -632,6 +691,7 @@ export default function OwnerApp({ sb, mobile, onSwitch }: { sb: StudioClient; m
               </select>
             </label>}
           </div>
+          {closedCard()}
           <div className="card-md" style={{ padding: 14, display: 'flex', flexDirection: 'column', gap: 6, font: '400 13px/20px var(--font-body)', color: 'var(--text-body)' }}>
             <span style={{ font: '600 16px/22px var(--font-display)', color: 'var(--text-strong)' }}>{T.Venue} Details</span><span>{C.name}</span><span>{C.venue.address}</span><span>{C.contact.email}</span><span>Time zone {C.timeZone} · Currency {C.currency} ({C.currencySymbol})</span>
           </div>

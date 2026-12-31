@@ -52,7 +52,7 @@ export async function seedDemo(db: Db, now = Date.now()) {
   const today = londonDate(new Date(now)), at = (ms: number) => nowIso(ms), D = seed.demo;
   await writeAll(db, [
     ...referenceStmts(db),
-    ...['ledger', 'bookings', 'event_bookings', 'passes', 'payments', 'requests', 'notifications', 'delete_requests', 'customer_notes', 'session_links', 'sessions', 'events'].map(t => db.sql(`delete from ${t}`)),
+    ...['reminders_sent', 'email_queue', 'closures', 'ledger', 'bookings', 'event_bookings', 'passes', 'payments', 'requests', 'notifications', 'delete_requests', 'customer_notes', 'session_links', 'sessions', 'events'].map(t => db.sql(`delete from ${t}`)),
     db.sql(`delete from sign_ins where kind in ('code', 'try')`),
   ]);
 

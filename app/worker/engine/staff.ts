@@ -1,32 +1,57 @@
 // Studio Management actions. Every one needs an active owner or admin, and every change is logged.
 
 import { nowIso, uuid, type Row, type Stmt } from '../db';
-import { addDays, fmtD, fmtT, gbp } from '../time';
+import { queueEmail } from '../email';
+import { cancelledEmail, coverEmail } from '../messages';
+import { addDays, fmtD, fmtT, gbp, londonDate } from '../time';
 import { ACTIVE, HOLDS, auditStmt, err, inList, notifyStmt, ok, promote, requireStaff, retrying, sessionStart, updateGuarded, type Ctx, type Result } from './core';
 
 const clsName = (c: Ctx, sessionId: string) => c.db.one<{ name: string }>('select c.name from classes c join sessions s on s.cls = c.id where s.id = ?', sessionId).then(r => r?.name ?? '');
 
+type SessionRow = Row & { cls_name: string; ins_name: string };
+
+/** Sessions with their class and instructor names, for messages. */
+const SESSION_COLS = 's.*, cl.name cls_name, i.name ins_name from sessions s join classes cl on cl.id = s.cls join instructors i on i.id = s.ins';
+const forMail = (s: SessionRow) => ({ name: s.cls_name, date: s.date, start_time: s.start_time, dur: s.dur, format: s.format, insName: s.ins_name });
+
+/**
+ * Everything that cancelling one session writes: credits and payments back, bookings cancelled,
+ * everyone told in the app, and an email to everyone who held a place.
+ */
+function cancelStmts(c: Ctx, s: SessionRow, bookings: Row[], people: Map<string, Row>, reason: string): Stmt[] {
+  const stmts: Stmt[] = [];
+  for (const bk of bookings) {
+    if (bk.pass_id && bk.status === 'confirmed') stmts.push(c.db.sql('insert into ledger (id, pass_id, delta, reason, booking_id, at, by) values (?, ?, 1, ?, ?, ?, ?)',
+      uuid(), bk.pass_id, 'Credit returned — class cancelled by studio', bk.id, nowIso(c.now), c.me!.id));
+    if (bk.payment_id) stmts.push(c.db.sql(`update payments set status = 'refunded', refunded_at = ?, ver = ? where id = ? and status = 'succeeded'`, nowIso(c.now), uuid(), bk.payment_id));
+    stmts.push(...updateGuarded(c, 'bookings', bk, { status: 'cancelled', cancelled_at: nowIso(c.now) }));
+    stmts.push(notifyStmt(c, bk.user_id, `Class cancelled: ${s.cls_name} on ${fmtD(s.date)} has been cancelled by the studio${reason ? ` (${reason})` : ''}. Any credit or payment has been returned.`));
+    const u = people.get(bk.user_id);
+    if (u && u.active && (bk.status === 'confirmed' || bk.status === 'offered')) stmts.push(queueEmail(c.db, { to: u.email, ...cancelledEmail(c.env, u as any, forMail(s), reason), kind: 'cancelled', demo: u.demo }, c.now));
+  }
+  stmts.push(c.db.sql(`update sessions set status = 'cancelled' where id = ?`, s.id));
+  return stmts;
+}
+
+/** The live bookings on some sessions, and the people who hold them. */
+async function bookingsFor(c: Ctx, ids: string[]) {
+  if (!ids.length) return { bookings: [] as Row[], people: new Map<string, Row>() };
+  const marks = ids.map(() => '?').join(', ');
+  const [bookings, people] = await c.db.reads([
+    c.db.sql(`select * from bookings where session_id in (${marks}) and status in ('confirmed', 'waitlisted', 'offered')`, ...ids),
+    c.db.sql(`select id, first, email, active, demo from profiles where id in (select user_id from bookings where session_id in (${marks}) and status in ('confirmed', 'waitlisted', 'offered'))`, ...ids),
+  ]);
+  return { bookings, people: new Map(people.map(p => [p.id, p])) };
+}
+
 export async function cancelSession(c: Ctx, a: { p_session: string }): Promise<Result> {
   requireStaff(c);
   return retrying(async () => {
-    const [[s], [cl], bookings] = await c.db.reads([
-      c.db.sql('select * from sessions where id = ?', a.p_session),
-      c.db.sql('select c.name from classes c join sessions s on s.cls = c.id where s.id = ?', a.p_session),
-      c.db.sql(`select * from bookings where session_id = ? and status in ('confirmed', 'waitlisted', 'offered')`, a.p_session),
-    ]);
+    const s = await c.db.one<SessionRow>(`select ${SESSION_COLS} where s.id = ?`, a.p_session);
     if (!s || s.status === 'cancelled') return err('This session is already cancelled.');
-    const stmts: Stmt[] = [];
-    for (const bk of bookings) {
-      if (bk.pass_id && bk.status === 'confirmed') stmts.push(c.db.sql('insert into ledger (id, pass_id, delta, reason, booking_id, at, by) values (?, ?, 1, ?, ?, ?, ?)',
-        uuid(), bk.pass_id, 'Credit returned — class cancelled by studio', bk.id, nowIso(c.now), c.me!.id));
-      if (bk.payment_id) stmts.push(c.db.sql(`update payments set status = 'refunded', refunded_at = ?, ver = ? where id = ? and status = 'succeeded'`, nowIso(c.now), uuid(), bk.payment_id));
-      stmts.push(...updateGuarded(c, 'bookings', bk, { status: 'cancelled', cancelled_at: nowIso(c.now) }));
-      stmts.push(notifyStmt(c, bk.user_id, `Class cancelled: ${cl.name} on ${fmtD(s.date)} has been cancelled by the studio. Any credit or payment has been returned.`));
-    }
-    stmts.push(c.db.sql(`update sessions set status = 'cancelled' where id = ?`, s.id));
-    stmts.push(auditStmt(c, `Cancelled session ${cl.name} ${fmtD(s.date)} ${fmtT(s.start_time)}`));
-    await c.db.write(stmts);
-    return ok();
+    const { bookings, people } = await bookingsFor(c, [s.id]);
+    await c.db.write([...cancelStmts(c, s, bookings, people, ''), auditStmt(c, `Cancelled session ${s.cls_name} ${fmtD(s.date)} ${fmtT(s.start_time)}`)]);
+    return ok({ emails: true });
   }, () => null);
 }
 
@@ -62,20 +87,118 @@ export async function setCapacity(c: Ctx, a: { p_session: string; p_cap: number 
 
 export async function setSessionInstructor(c: Ctx, a: { p_session: string; p_ins: string }): Promise<Result> {
   requireStaff(c);
-  const [[s], [ins], booked] = await c.db.reads([
-    c.db.sql('select * from sessions where id = ?', a.p_session),
+  const [[s], [ins]] = await c.db.reads([
+    c.db.sql(`select ${SESSION_COLS} where s.id = ?`, a.p_session),
     c.db.sql('select name from instructors where id = ?', a.p_ins),
-    c.db.sql(`select user_id from bookings where session_id = ? and status = 'confirmed'`, a.p_session),
   ]);
   if (!ins) return err('Instructor not found.');
   if (!s) return err('Session not found.');
-  const cname = await clsName(c, s.id);
+  if (s.ins === a.p_ins) return ok();
+  const { bookings, people } = await bookingsFor(c, [s.id]);
   await c.db.write([
     c.db.sql('update sessions set ins = ? where id = ?', a.p_ins, s.id),
-    ...booked.map(bk => notifyStmt(c, bk.user_id, `Instructor change: ${cname} on ${fmtD(s.date)} will now be led by ${ins.name}.`)),
-    auditStmt(c, `Instructor for ${cname} ${fmtD(s.date)} changed to ${ins.name}`),
+    ...coverStmts(c, s as SessionRow, ins.name, bookings, people),
+    auditStmt(c, `Instructor for ${s.cls_name} ${fmtD(s.date)} changed to ${ins.name}`),
   ]);
+  return ok({ emails: true });
+}
+
+/** Tells everyone with a confirmed place that someone else is now leading the session. */
+function coverStmts(c: Ctx, s: SessionRow, newName: string, bookings: Row[], people: Map<string, Row>): Stmt[] {
+  const stmts: Stmt[] = [];
+  for (const bk of bookings.filter(x => x.session_id === s.id && x.status === 'confirmed')) {
+    stmts.push(notifyStmt(c, bk.user_id, `Instructor change: ${s.cls_name} on ${fmtD(s.date)} will now be led by ${newName}.`));
+    const u = people.get(bk.user_id);
+    if (u && u.active) stmts.push(queueEmail(c.db, { to: u.email, ...coverEmail(c.env, u as any, forMail(s), newName), kind: 'cover', demo: u.demo }, c.now));
+  }
+  return stmts;
+}
+
+// ---------------------------------------------------------------- closed dates and teacher cover
+const ISO = /^\d{4}-\d{2}-\d{2}$/;
+const MAX_DAYS = 92;
+const span = (from: string, to: string) => Math.round((Date.parse(to) - Date.parse(from)) / 86_400_000) + 1;
+const range = (from: string, to: string) => (from === to ? fmtD(from) : `${fmtD(from)} to ${fmtD(to)}`);
+
+function checkRange(c: Ctx, from: string, to: string): string | null {
+  if (!ISO.test(from ?? '') || !ISO.test(to ?? '')) return 'Please choose the first and last day.';
+  if (to < from) return 'The last day can’t be before the first.';
+  if (from < londonDate(new Date(c.now))) return 'Choose dates from today onwards.';
+  if (span(from, to) > MAX_DAYS) return `That’s more than ${MAX_DAYS} days. Add it in shorter stretches.`;
+  return null;
+}
+
+/**
+ * Closes the studio for some days: records the closure, so no sessions can be added on them, and
+ * cancels the sessions already on them, returning everyone's credit or payment. All one batch.
+ */
+export async function addClosure(c: Ctx, a: { p_start: string; p_end: string; p_reason?: string }): Promise<Result> {
+  requireStaff(c);
+  const from = a.p_start, to = a.p_end || a.p_start, reason = String(a.p_reason ?? '').trim().slice(0, 80);
+  const bad = checkRange(c, from, to);
+  if (bad) return err(bad);
+  return retrying(async () => {
+    const sessions = (await c.db.all<SessionRow>(`select ${SESSION_COLS} where s.date between ? and ? and s.status = 'scheduled'`, from, to))
+      .filter(s => sessionStart(s) > c.now);
+    const { bookings, people } = await bookingsFor(c, sessions.map(s => s.id));
+    const stmts: Stmt[] = [c.db.sql('insert into closures (id, start_date, end_date, reason, created_at, by) values (?, ?, ?, ?, ?, ?)', uuid(), from, to, reason, nowIso(c.now), c.me!.id)];
+    for (const s of sessions) stmts.push(...cancelStmts(c, s, bookings.filter(b => b.session_id === s.id), people, reason || 'the studio is closed'));
+    const told = new Set(bookings.map(b => b.user_id)).size;
+    stmts.push(auditStmt(c, `Studio closed ${range(from, to)}${reason ? ` (${reason})` : ''}: ${sessions.length} session${sessions.length === 1 ? '' : 's'} cancelled`));
+    await c.db.write(stmts);
+    return ok({ cancelled: sessions.length, told, emails: true });
+  }, () => null);
+}
+
+/** Opens the days again. Sessions it cancelled stay cancelled: add new ones if needed. */
+export async function removeClosure(c: Ctx, a: { p_id: string }): Promise<Result> {
+  requireStaff(c);
+  const cl = await c.db.one('select * from closures where id = ?', a.p_id);
+  if (!cl) return err('That closure has already been removed.');
+  await c.db.write([c.db.sql('delete from closures where id = ?', cl.id), auditStmt(c, `Studio reopened ${range(cl.start_date, cl.end_date)}`)]);
   return ok();
+}
+
+/**
+ * Time off for an instructor: their sessions between two dates go to another instructor, or are
+ * cancelled. A session isn't handed to someone who already teaches at an overlapping time.
+ */
+export async function coverInstructor(c: Ctx, a: { p_from: string; p_to?: string | null; p_start: string; p_end: string }): Promise<Result> {
+  requireStaff(c);
+  const from = a.p_start, to = a.p_end || a.p_start;
+  const bad = checkRange(c, from, to);
+  if (bad) return err(bad);
+  if (a.p_to && a.p_to === a.p_from) return err('Choose someone else to cover.');
+  const [[away], [cover]] = await c.db.reads([
+    c.db.sql('select * from instructors where id = ?', a.p_from),
+    c.db.sql('select * from instructors where id = ?', a.p_to ?? ''),
+  ]);
+  if (!away) return err('Instructor not found.');
+  if (a.p_to && !cover) return err('Choose who will cover.');
+  return retrying(async () => {
+    const [theirs, coverOwn] = await c.db.reads([
+      c.db.sql(`select ${SESSION_COLS} where s.ins = ? and s.date between ? and ? and s.status = 'scheduled' order by s.date, s.start_time`, away.id, from, to),
+      c.db.sql(`select * from sessions where ins = ? and date between ? and ? and status = 'scheduled'`, cover?.id ?? '', from, to),
+    ]);
+    const upcoming = (theirs as SessionRow[]).filter(s => sessionStart(s) > c.now);
+    if (!upcoming.length) return err(`${away.name} has no upcoming sessions on those days.`);
+    const clash = (s: Row) => coverOwn.some(o => o.date === s.date && sessionStart(o) < sessionStart(s) + s.dur * 60_000 && sessionStart(s) < sessionStart(o) + o.dur * 60_000);
+    const moving = cover ? upcoming.filter(s => !clash(s)) : upcoming;
+    const clashes = upcoming.length - moving.length;
+    const { bookings, people } = await bookingsFor(c, moving.map(s => s.id));
+    const stmts: Stmt[] = [];
+    for (const s of moving) {
+      if (cover) stmts.push(c.db.sql('update sessions set ins = ? where id = ? and ins = ?', cover.id, s.id, away.id), ...coverStmts(c, s, cover.name, bookings, people));
+      else stmts.push(...cancelStmts(c, s, bookings.filter(b => b.session_id === s.id), people, `${away.name} is away`));
+    }
+    const n = `${moving.length} session${moving.length === 1 ? '' : 's'}`;
+    stmts.push(auditStmt(c, cover ? `${away.name} away ${range(from, to)}: ${n} handed to ${cover.name}` : `${away.name} away ${range(from, to)}: ${n} cancelled`));
+    await c.db.write(stmts);
+    const msg = cover
+      ? `${n} handed to ${cover.name}.${clashes ? ` ${clashes} weren’t, because ${cover.name} already teaches then: change those on the timetable.` : ''}`
+      : `${n} cancelled and everyone booked has been told.`;
+    return ok({ moved: moving.length, clashes, msg, emails: true });
+  }, () => null);
 }
 
 export async function setSessionWaitlist(c: Ctx, a: { p_session: string; p_open: boolean }): Promise<Result> {
@@ -126,15 +249,20 @@ export async function createSessions(c: Ctx, a: { p_cls: string; p_date: string;
   if (!/^\d{4}-\d{2}-\d{2}$/.test(a.p_date ?? '')) return err('Please choose a date.');
   if (!(repeat >= 1 && repeat <= 52)) return err('Repeat must be between 1 and 52 weeks.');
   const start = a.p_start.slice(0, 5).padStart(5, '0');
+  const closures = await c.db.all('select start_date, end_date from closures where end_date >= ? and start_date <= ?', a.p_date, addDays(a.p_date, (repeat - 1) * 7));
+  const closed = (d: string) => closures.some(x => x.start_date <= d && d <= x.end_date);
+  const dates = Array.from({ length: repeat }, (_, w) => addDays(a.p_date, w * 7));
+  const open = dates.filter(d => !closed(d)), skipped = dates.length - open.length;
+  if (!open.length) return err(repeat > 1 ? 'The studio is closed on all of those dates.' : 'The studio is closed that day.');
   const stmts: Stmt[] = [];
-  for (let w = 0; w < repeat; w++) {
-    const id = uuid(), d = addDays(a.p_date, w * 7);
+  for (const d of open) {
+    const id = uuid();
     stmts.push(c.db.sql('insert into sessions (id, cls, date, start_time, dur, cap, ins, format) values (?, ?, ?, ?, ?, ?, ?, ?)', id, cl.id, d, start, cl.dur, cap, cl.ins, cl.format));
     if (cl.format !== 'In studio') stmts.push(c.db.sql('insert into session_links (session_id, link) values (?, ?)', id, zoomLink(d + start + id)));
   }
-  stmts.push(auditStmt(c, `Created ${repeat} session${repeat > 1 ? 's' : ''} of ${cl.name} from ${fmtD(a.p_date)} at ${fmtT(start)}`));
+  stmts.push(auditStmt(c, `Created ${open.length} session${open.length > 1 ? 's' : ''} of ${cl.name} from ${fmtD(open[0])} at ${fmtT(start)}${skipped ? ` (${skipped} skipped: studio closed)` : ''}`));
   await c.db.write(stmts);
-  return ok({ count: repeat });
+  return ok({ count: open.length, skipped });
 }
 
 export async function adjustCredits(c: Ctx, a: { p_pass: string; p_delta: number; p_reason: string }): Promise<Result> {
@@ -381,4 +509,7 @@ export const staffActions: Record<string, (c: Ctx, a: any) => Promise<Result>> =
   save_class: saveClass,
   set_class_active: (c, a) => setClassActive(c, a.p_id, a.p_active),
   remove_class: removeClass,
+  add_closure: addClosure,
+  remove_closure: removeClosure,
+  cover_instructor: coverInstructor,
 };

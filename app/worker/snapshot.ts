@@ -1,6 +1,7 @@
 // Everything one app needs to draw its screens, in one round trip, filtered by who is asking.
 // This replaces Supabase's row-level security: the browser only ever receives these rows.
-//   guest     the public catalogue: settings, instructors, classes, passes, services, published events, the timetable
+//   guest     the public catalogue: settings, instructors, classes, passes, services, published events, the timetable,
+//             and the days the studio is closed
 //   customer  plus their own profile, bookings, passes and credits, payments, requests and notifications,
 //             and joining links only for sessions they hold a confirmed place on
 //   staff     everything, except other people's notifications
@@ -48,9 +49,10 @@ export async function snapshot(c: Ctx) {
       : db.sql(`select l.* from session_links l join bookings b on b.session_id = l.session_id where b.user_id = ? and b.status = 'confirmed'`, uid),
     me && !staff ? db.sql(`select m.id booking_id, (select count(*) from bookings o where o.session_id = m.session_id and o.status = 'waitlisted' and o.created <= m.created) pos
                           from bookings m where m.user_id = ? and m.status = 'waitlisted'`, uid) : none,
+    db.sql(`select id, start_date, end_date, reason from closures where end_date >= ? order by start_date`, addDays(today, staff ? -30 : 0)),
   ];
   const [settings, instructors, classes, products, services, events, sessions, avail, evAvail, profiles, bookings, passes, ledger, payments,
-    eventBookings, requests, notifs, audit, deleteRequests, notes, links, waitPos] = await db.reads(reads);
+    eventBookings, requests, notifs, audit, deleteRequests, notes, links, waitPos, closures] = await db.reads(reads);
 
   const by = <T>(rows: Row[], k: string, v: (r: Row) => T) => Object.fromEntries(rows.map(r => [r[k], v(r)]));
   return {
@@ -76,5 +78,6 @@ export async function snapshot(c: Ctx) {
     avail: by(avail, 'session_id', r => ({ taken: r.taken ?? 0, waiting: r.waiting ?? 0 })),
     evTaken: by(evAvail, 'event_id', r => r.taken ?? 0),
     waitPos: by(waitPos, 'booking_id', r => r.pos),
+    closures,
   };
 }

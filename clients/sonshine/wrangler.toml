@@ -22,8 +22,10 @@ run_worker_first = ["/api/*"]
 # This client's demo data and reference lists.
 [alias]
 "@client/seed" = "./seed.ts"
+"@client/client" = "./client.ts"
 
-# Every 15 minutes: lapse unanswered waitlist offers and offer the place on, tidy old sign-in codes.
+# Every 15 minutes: lapse unanswered waitlist offers and offer the place on, send class reminders
+# and queued emails, tidy old sign-in codes.
 [triggers]
 crons = ["*/15 * * * *"]
 

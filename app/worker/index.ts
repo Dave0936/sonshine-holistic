@@ -16,7 +16,9 @@ import { Db } from './db';
 import { NotAuthorised, auditStmt, err, lapseOffers, ok, requireStaff, type Ctx, type Profile, type Result } from './engine/core';
 import { cancelBooking, customerActions } from './engine/customer';
 import { staffActions } from './engine/staff';
+import { sendQueued } from './email';
 import { demoEnabled, staffSignIn, type Env } from './env';
+import { queueReminders } from './reminders';
 import { seedDemo, seedIfEmpty } from './seed';
 import { snapshot } from './snapshot';
 
@@ -41,7 +43,10 @@ const body = async (c: Context<App>) => { try { return (await c.req.json()) ?? {
 async function run(c: Context<App>, cx: Ctx, fn: ((cx: Ctx, a: any) => Promise<Result>) | undefined) {
   if (!fn) return c.json(err('Unknown action.'), 404);
   try {
-    return c.json(await fn(cx, await body(c)));
+    const { emails, ...out } = await fn(cx, await body(c));
+    // The action queued emails: send them now, after answering, rather than make staff wait.
+    if (emails && out.ok) c.executionCtx.waitUntil(sendQueued(c.env, cx.db).catch(e => console.error('email queue', e)));
+    return c.json(out);
   } catch (e) {
     if (e instanceof NotAuthorised) return c.json(err('Not authorised.'), 403);
     throw e;
@@ -114,13 +119,18 @@ app.all('*', async c => (c.env.ASSETS ? c.env.ASSETS.fetch(c.req.raw) : c.text('
 
 export default {
   fetch: app.fetch,
-  // Every 15 minutes: lapse waitlist offers that have run out (passing the place on), and clear old sign-in codes.
+  // Every 15 minutes: lapse waitlist offers that have run out (passing the place on), queue class
+  // reminders, send queued emails, and clear old sign-in codes.
   async scheduled(_e: ScheduledController, env: Env, ec: ExecutionContext) {
-    const db = new Db(env.DB);
-    ec.waitUntil((async () => {
-      await lapseOffers({ db, env, me: null, staff: false, now: Date.now() });
-      await tidySignIns(db);
-    })());
+    ec.waitUntil(runScheduled(env));
   },
 } satisfies ExportedHandler<Env>;
+
+export async function runScheduled(env: Env, now = Date.now()) {
+  const db = new Db(env.DB), cx: Ctx = { db, env, me: null, staff: false, now };
+  await lapseOffers(cx);
+  await queueReminders(cx);
+  await sendQueued(env, db);
+  await tidySignIns(db);
+}
 

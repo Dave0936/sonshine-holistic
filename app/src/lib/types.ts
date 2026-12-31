@@ -26,6 +26,7 @@ export interface Booking {
 export interface EventBooking { id: string; user_id: string; event_id: string; status: 'confirmed' | 'cancelled'; payment_id: string | null; amount: number; created: string }
 export interface Request { id: string; user_id: string; service: string; enquiry: string | null; date: string; slot: string; msg: string; status: 'pending' | 'accepted' | 'declined' | 'completed'; created: string }
 export interface Notification { id: string; user_id: string; text: string; at: string; read: boolean }
+export interface Closure { id: string; start_date: string; end_date: string; reason: string }
 export interface AuditRow { id: string; at: string; actor: string | null; actor_label: string; action: string }
 
 export interface Db {
@@ -34,6 +35,7 @@ export interface Db {
   eventBookings: EventBooking[]; requests: Request[]; notifs: Notification[]; audit: AuditRow[]; deleteRequests: { user_id: string; at: string }[];
   notes: Record<string, string>; links: Record<string, string>;
   avail: Record<string, { taken: number; waiting: number }>; evTaken: Record<string, number>; waitPos: Record<string, number>;
+  closures: Closure[];
 }
 
 export interface Result { ok?: boolean; err?: string; [k: string]: unknown }
