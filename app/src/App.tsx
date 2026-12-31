@@ -5,30 +5,24 @@ import { makeClient } from './lib/studio';
 import { IMG } from './lib/format';
 import { C, T } from './config';
 
-const customerClient = makeClient(C.id + '-customer');
-const ownerClient = makeClient(C.id + '-owner');
+const customerClient = makeClient('customer');
+const ownerClient = makeClient('studio');
 
-// ?app=owner opens the management app on a phone; ?layout=customer|owner shows one phone on a computer.
+// ?app=owner, or /studio (where Cloudflare Access brings staff back after signing in), opens the
+// management app on a phone; ?layout=customer|owner shows one phone on a computer.
 const params = new URLSearchParams(location.search);
-
-// Staff who sign in on the customer side are signed in to Studio Management instead.
-const staffSignIn = (show: () => void) => async (email: string, password: string) => {
-  const { error } = await ownerClient.auth.signInWithPassword({ email, password });
-  if (error) return `Couldn’t open ${T.management} — please sign in there directly.`;
-  show();
-  return null;
-};
+const studioPath = location.pathname.replace(/\/+$/, '').endsWith('/studio');
 
 export default function App() {
   const [mobile, setMobile] = useState(() => window.innerWidth < 600);
-  const [mApp, setMApp] = useState(params.get('app') === 'owner' ? 'owner' : 'customer');
+  const [mApp, setMApp] = useState(params.get('app') === 'owner' || studioPath ? 'owner' : 'customer');
   useEffect(() => { const f = () => setMobile(window.innerWidth < 600); window.addEventListener('resize', f); return () => window.removeEventListener('resize', f); }, []);
 
   if (mobile) {
     const to = (a: string) => () => { setMApp(a); const u = new URL(location.href); if (a === 'owner') u.searchParams.set('app', 'owner'); else u.searchParams.delete('app'); history.replaceState(null, '', u); };
     return mApp === 'owner'
       ? <OwnerApp sb={ownerClient} mobile onSwitch={to('customer')} />
-      : <CustomerApp sb={customerClient} mobile onSwitch={to('owner')} onStaffSignIn={staffSignIn(to('owner'))} />;
+      : <CustomerApp sb={customerClient} mobile onSwitch={to('owner')} onStaffSignIn={to('owner')} />;
   }
 
   const layout = params.get('layout');
@@ -49,7 +43,7 @@ export default function App() {
       <div style={{ display: 'flex', flexWrap: 'wrap', gap: 56, justifyContent: 'center', alignItems: 'flex-start' }}>
         {layout !== 'owner' && <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 14 }}>
           <span style={{ font: '600 12px/20px var(--font-body)', letterSpacing: '.08em', textTransform: 'uppercase', color: '#fff', background: 'var(--brand)', borderRadius: 6, padding: '4px 12px' }}>{T.Customer} App</span>
-          <CustomerApp sb={customerClient} mobile={false} onStaffSignIn={staffSignIn(() => document.querySelector(`[aria-label="${T.management}"]`)?.scrollIntoView({ behavior: 'smooth' }))} />
+          <CustomerApp sb={customerClient} mobile={false} onStaffSignIn={() => document.querySelector(`[aria-label="${T.management}"]`)?.scrollIntoView({ behavior: 'smooth' })} />
         </div>}
         {layout !== 'customer' && <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 14 }}>
           <span style={{ font: '600 12px/20px var(--font-body)', letterSpacing: '.08em', textTransform: 'uppercase', color: '#fff', background: 'var(--surface-dark)', borderRadius: 6, padding: '4px 12px' }}>{T.management}</span>

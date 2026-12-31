@@ -46,13 +46,14 @@ function clientShell(c: ClientConfig): Plugin {
 export default defineConfig(async () => {
   const client = await loadClient();
   return {
-    // Relative base so the built app works from any static host or sub-folder.
-    base: './',
+    // Served from the root of the Worker, so /studio deep links find the assets.
+    base: '/',
     plugins: [react(), clientShell(client)],
     resolve: { alias: { '@client': dir } },
-    // Each client brings its own images and icons (public/) and Supabase settings (.env).
+    // Each client brings its own images and icons (public/).
     publicDir: path.join(dir, 'public'),
     envDir: dir,
-    server: { fs: { allow: [path.resolve(__dirname, '..')] } }
+    // `npm run dev` talks to the Worker running under `npm run dev:worker`.
+    server: { fs: { allow: [path.resolve(__dirname, '..')] }, proxy: { '/api': 'http://127.0.0.1:8787' } }
   };
 });

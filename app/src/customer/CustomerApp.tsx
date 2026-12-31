@@ -1,10 +1,9 @@
 // Customer app: welcome, sign-in, home, timetable, class details and booking, bookings, passes, profile,
 // events, services, team, studio, policy and notifications.
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import type { SupabaseClient } from '@supabase/supabase-js';
 import { Button, GlassButton, SmallButton, Avatar } from '../ds';
 import { Model, chip } from '../lib/model';
-import { useStudio } from '../lib/studio';
+import { useStudio, type StudioClient } from '../lib/studio';
 import { st } from '../lib/content';
 import { C, T, MAILTO, MAP_URL, contactPhrase, fill, waUrl } from '../config';
 import { IMG, addDays, download, dt, endT, fmtD, fmtDL, fmtT, fmtTs, fmtTsT, money, greetWord, hhmm, img, iso, ms, parseD, todayIso, MON, DOW } from '../lib/format';
@@ -20,8 +19,8 @@ const SUBPAGES = ['events', 'services', 'team', 'studio', 'policy', 'notifs', 'e
 const TITLES: Record<string, string> = { cls: `${T.Session} Details`, events: C.copy.eventsNav, event: 'Event Details', services: C.copy.servicesTitle, service: 'Service', team: 'Meet the Team', instructor: T.Provider, studio: `Our ${T.Venue}`, policy: 'Booking & Cancellation', notifs: 'Notifications' };
 const card = { ok: 'ok', fail: 'fail' } as const;
 
-// onStaffSignIn: an owner or admin who signs in here is moved to Studio Management instead.
-export default function CustomerApp({ sb, mobile, onSwitch, onStaffSignIn }: { sb: SupabaseClient; mobile: boolean; onSwitch?: () => void; onStaffSignIn?: (email: string, pw: string) => Promise<string | null> }) {
+// onStaffSignIn: an owner or admin who signs in here is sent to Studio Management instead.
+export default function CustomerApp({ sb, mobile, onSwitch, onStaffSignIn }: { sb: StudioClient; mobile: boolean; onSwitch?: () => void; onStaffSignIn?: () => void }) {
   const { user, db, error, rpc, reload } = useStudio(sb, 'customer');
   const [nav, setNav] = useState<Nav>({ screen: '', p: {} });
   const [stack, setStack] = useState<Nav[]>([]);
@@ -36,8 +35,9 @@ export default function CustomerApp({ sb, mobile, onSwitch, onStaffSignIn }: { s
   const [q, setQ] = useState('');
   const [fl, setFl] = useState({ ins: '', format: '', level: '' });
   const [btab, setBtab] = useState('upcoming');
-  const [authMode, setAuthMode] = useState<'signin' | 'register' | 'reset'>('signin');
-  const [form, setForm] = useState({ first: '', last: '', email: '', pw: '', pw2: '', terms: false });
+  const [authStep, setAuthStep] = useState<'email' | 'name' | 'code'>('email');
+  const [form, setForm] = useState({ first: '', last: '', email: '', code: '', terms: false });
+  const [demoCode, setDemoCode] = useState('');
   const [authErr, setAuthErr] = useState('');
   const [authNote, setAuthNote] = useState('');
   const [authBusy, setAuthBusy] = useState(false);
@@ -58,10 +58,6 @@ export default function CustomerApp({ sb, mobile, onSwitch, onStaffSignIn }: { s
   // First screen once we know whether someone is signed in.
   useEffect(() => { if (user !== undefined && !nav.screen) setNav({ screen: user ? 'home' : 'welcome', p: {} }); }, [user, nav.screen]);
   useEffect(() => { scrollRef.current?.scrollTo(0, 0); }, [nav]);
-  useEffect(() => {
-    const { data } = sb.auth.onAuthStateChange(e => { if (e === 'PASSWORD_RECOVERY') { setAuthMode('reset'); setAuthErr(''); setAuthNote(''); setStack([]); setNav({ screen: 'auth', p: {} }); } });
-    return () => data.subscription.unsubscribe();
-  }, [sb]);
 
   const e = useMemo(() => (db ? new Model(db) : null), [db]);
   const uid = user?.id ?? null;
@@ -82,7 +78,7 @@ export default function CustomerApp({ sb, mobile, onSwitch, onStaffSignIn }: { s
   const now = Date.now();
   const scr = nav.screen, P = nav.p;
   const isTab = TABS.includes(scr);
-  const needAuth = (after: Pending) => { setPending(after); setAuthMode('signin'); setAuthErr(''); setAuthNote(''); go('auth'); };
+  const needAuth = (after: Pending) => { setPending(after); setAuthStep('email'); setAuthErr(''); setAuthNote(''); go('auth'); };
 
   function openBookFor(sid: string) {
     const s = e!.sess(sid); if (!s || !uid) return;
@@ -118,57 +114,42 @@ export default function CustomerApp({ sb, mobile, onSwitch, onStaffSignIn }: { s
   // ---------------------------------------------------------------- auth
   const F = form, fset = (k: keyof typeof form) => (ev: { target: HTMLInputElement }) => { setForm({ ...form, [k]: k === 'terms' ? ev.target.checked : ev.target.value }); setAuthErr(''); };
   const afterAuth = (msg: string) => {
+    setForm(f => ({ ...f, code: '' })); setAuthStep('email'); setDemoCode(''); setAuthNote('');
     if (pending) return toast(msg); // the pending effect takes over once data loads
-    setStack([]); setNav({ screen: 'home', p: {} }); setForm(f => ({ ...f, pw: '', pw2: '' })); toast(msg);
+    setStack([]); setNav({ screen: 'home', p: {} }); toast(msg);
   };
-  const submitSignin = async () => {
-    if (!F.email.trim() || !F.pw) return setAuthErr('Please enter your email and password.');
-    setAuthBusy(true);
-    const { data, error: er } = await sb.auth.signInWithPassword({ email: F.email.trim().toLowerCase(), password: F.pw });
-    if (er || !data.user) { setAuthBusy(false); return setAuthErr(/confirm/i.test(er?.message || '') ? 'Please confirm your email address first — check your inbox for the link.' : 'That email and password don’t match an account.'); }
-    const { data: prof } = await sb.from('profiles').select('first, active, role').eq('id', data.user.id).single();
-    if (prof && !prof.active) { setAuthBusy(false); await sb.auth.signOut(); return setAuthErr(`This account has been deactivated. Please contact the ${T.venue}.`); }
-    if (prof && prof.role !== 'customer' && onStaffSignIn) {
-      const err = await onStaffSignIn(F.email.trim().toLowerCase(), F.pw);
-      await sb.auth.signOut(); setAuthBusy(false); setForm(f => ({ ...f, pw: '', pw2: '' }));
-      setStack([]); setNav({ screen: 'welcome', p: {} });
-      if (err) return setAuthErr(err);
-      return;
-    }
-    setAuthBusy(false);
-    afterAuth(`Welcome back${prof?.first ? ', ' + prof.first : ''}`);
+  // An owner or admin is sent to Studio Management, which has its own sign-in.
+  const toStudio = () => {
+    setAuthBusy(false); setStack([]); setNav({ screen: 'welcome', p: {} });
+    if (onStaffSignIn) onStaffSignIn(); else setAuthErr(`This is a ${T.venue} account — please sign in to ${T.management} instead.`);
   };
-  const submitRegister = async () => {
+  const sendCode = async (withName: boolean) => {
     const em = F.email.trim().toLowerCase();
-    if (!F.first.trim() || !F.last.trim()) return setAuthErr('Please enter your first and last name.');
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(em)) return setAuthErr('Please enter a valid email address.');
-    if (F.pw.length < 8) return setAuthErr('Your password needs at least 8 characters.');
-    if (F.pw !== F.pw2) return setAuthErr('Those passwords don’t match.');
-    if (!F.terms) return setAuthErr('Please accept the terms and privacy policy to continue.');
-    setAuthBusy(true);
-    const { data, error: er } = await sb.auth.signUp({ email: em, password: F.pw, options: { data: { first: F.first.trim(), last: F.last.trim() }, emailRedirectTo: location.origin + location.pathname } });
+    if (withName) {
+      if (!F.first.trim() || !F.last.trim()) return setAuthErr('Please enter your first and last name.');
+      if (!F.terms) return setAuthErr('Please accept the terms and privacy policy to continue.');
+    }
+    setAuthBusy(true); setAuthErr('');
+    const r = await sb.startSignIn(em, withName ? F.first.trim() : undefined, withName ? F.last.trim() : undefined).catch(() => ({ err: 'Couldn’t reach the studio — check your connection and try again.' } as const));
     setAuthBusy(false);
-    if (er) return setAuthErr(/registered|exists/i.test(er.message) ? 'An account with this email already exists — try signing in.' : er.message);
-    if (data.user && data.user.identities && data.user.identities.length === 0) return setAuthErr('An account with this email already exists — try signing in.');
-    if (!data.session) { setAuthMode('signin'); setAuthNote(`Nearly there — we’ve emailed a confirmation link to ${em}. Open it, then sign in here.`); return; }
-    afterAuth('Account created — welcome!');
+    if ('staff' in r && r.staff) return toStudio();
+    if (r.err) return setAuthErr(r.err);
+    if ('needName' in r && r.needName) { setAuthStep('name'); setAuthNote(`Welcome! There’s no account for ${em} yet — tell us your name to create one.`); return; }
+    setAuthStep('code'); setDemoCode(('demoCode' in r && r.demoCode) || ''); setForm(f => ({ ...f, code: '' }));
+    setAuthNote(`We’ve emailed a 6-digit code to ${em}. It works for 10 minutes.`);
   };
-  const forgot = async () => {
-    const em = F.email.trim().toLowerCase();
-    if (!em) return setAuthErr('Enter your email address above, then tap “Forgotten your password?”.');
-    await sb.auth.resetPasswordForEmail(em, { redirectTo: location.origin + location.pathname });
-    setAuthErr(''); setAuthNote('If an account exists for that email, we’ve sent a password reset link.');
-  };
-  const submitReset = async () => {
-    if (F.pw.length < 8) return setAuthErr('Your password needs at least 8 characters.');
-    if (F.pw !== F.pw2) return setAuthErr('Those passwords don’t match.');
-    setAuthBusy(true);
-    const { error: er } = await sb.auth.updateUser({ password: F.pw });
+  const submitCode = async () => {
+    const code = F.code.replace(/\D/g, '');
+    if (code.length !== 6) return setAuthErr('Please enter the 6-digit code from the email.');
+    setAuthBusy(true); setAuthErr('');
+    const r = await sb.verifyCode(F.email.trim().toLowerCase(), code).catch(() => ({ err: 'Couldn’t reach the studio — check your connection and try again.' } as { err: string; ok?: undefined; staff?: undefined; created?: undefined; first?: undefined }));
     setAuthBusy(false);
-    if (er) return setAuthErr(er.message);
-    setAuthMode('signin'); afterAuth('Password updated.');
+    if (r.staff) return toStudio();
+    if (!r.ok) return setAuthErr(r.err || 'That code didn’t work.');
+    afterAuth(r.created ? 'Account created — welcome!' : `Welcome back${r.first ? ', ' + r.first : ''}`);
   };
-  const signOut = async () => { await sb.auth.signOut(); setStack([]); setSheet(null); setNav({ screen: 'welcome', p: {} }); };
+  const signOut = async () => { await sb.signOut(); setStack([]); setSheet(null); setNav({ screen: 'welcome', p: {} }); };
 
   // ---------------------------------------------------------------- screens
   const screens: Record<string, () => ReactNode> = {
@@ -181,8 +162,8 @@ export default function CustomerApp({ sb, mobile, onSwitch, onStaffSignIn }: { s
           <h1 style={{ margin: 0, font: '700 36px/42px var(--font-display)', color: '#fff', textWrap: 'pretty' as never }}>{C.copy.tagline}</h1>
           <p style={{ margin: 0, font: '400 16px/24px var(--font-body)', color: '#fff' }}>{C.copy.intro}</p>
           <div style={{ display: 'flex', flexDirection: 'column', gap: 12, marginTop: 6 }}>
-            <Button onClick={() => { setAuthMode('register'); setAuthErr(''); setAuthNote(''); go('auth'); }}>Create an Account</Button>
-            <GlassButton onClick={() => { setAuthMode('signin'); setAuthErr(''); setAuthNote(''); go('auth'); }} style={{ width: '100%' }}>Sign In</GlassButton>
+            <Button onClick={() => { setAuthErr(''); setAuthNote(''); go('auth'); }}>Create an Account</Button>
+            <GlassButton onClick={() => { setAuthErr(''); setAuthNote(''); go('auth'); }} style={{ width: '100%' }}>Sign In</GlassButton>
             <button onClick={() => tab('home')} style={{ border: 'none', background: 'none', color: '#fff', font: '500 15px/24px var(--font-body)', textDecoration: 'underline', cursor: 'pointer', padding: 10 }}>Browse the {T.timetable} as a guest</button>
           </div>
         </div>
@@ -191,41 +172,38 @@ export default function CustomerApp({ sb, mobile, onSwitch, onStaffSignIn }: { s
 
     auth: () => (
       <div style={{ padding: '20px 20px 40px', display: 'flex', flexDirection: 'column', gap: 18, background: '#fff', flex: 1 }}>
-        {authMode !== 'reset' && <div role="tablist" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 6, background: 'var(--surface-sunken)', borderRadius: 10, padding: 4 }}>
-          {(['signin', 'register'] as const).map(m => { const c = chip(authMode === m); return (
-            <button key={m} role="tab" aria-selected={authMode === m} onClick={() => { setAuthMode(m); setAuthErr(''); setAuthNote(''); }} style={{ height: 40, border: 'none', borderRadius: 8, cursor: 'pointer', font: '600 14px/20px var(--font-body)', background: c.bg, color: c.fg }}>{m === 'signin' ? 'Sign In' : 'Create Account'}</button>); })}
-        </div>}
-        {authMode === 'signin' && <div className="col" style={{ gap: 16 }}>
-          <div><h1 className="t-h1" style={{ marginBottom: 4 }}>Welcome Back</h1><p className="t-lead" style={{ color: 'var(--text-muted)' }}>Sign in to book {T.sessions} and manage your {T.bundles}.</p></div>
-          <label className="field">Email address<input className="input" type="email" autoComplete="email" value={F.email} onChange={fset('email')} /></label>
-          <label className="field">Password<input className="input" type="password" autoComplete="current-password" value={F.pw} onChange={fset('pw')} onKeyDown={ev => ev.key === 'Enter' && submitSignin()} /></label>
-          <button onClick={forgot} className="t-link" style={{ alignSelf: 'flex-start', padding: 0 }}>Forgotten your password?</button>
+        {authStep === 'email' && <div className="col" style={{ gap: 16 }}>
+          <div><h1 className="t-h1" style={{ marginBottom: 4 }}>Sign In or Join</h1><p className="t-lead" style={{ color: 'var(--text-muted)' }}>Sign in to book {T.sessions} and manage your {T.bundles}. We’ll email you a code — there’s no password to remember.</p></div>
+          <label className="field">Email address<input className="input" type="email" autoComplete="email" value={F.email} onChange={fset('email')} onKeyDown={ev => ev.key === 'Enter' && sendCode(false)} /></label>
           <Err text={authErr} />
           {authNote && <div role="status" className="note">{authNote}</div>}
-          <Button onClick={submitSignin} disabled={authBusy}>{authBusy ? 'Signing in…' : 'Sign In'}</Button>
+          <Button onClick={() => sendCode(false)} disabled={authBusy}>{authBusy ? 'Sending…' : 'Email Me a Code'}</Button>
         </div>}
-        {authMode === 'register' && <div className="col" style={{ gap: 14 }}>
+        {authStep === 'name' && <div className="col" style={{ gap: 14 }}>
           <div><h1 className="t-h1" style={{ marginBottom: 4 }}>Join Our Community</h1><p className="t-lead" style={{ color: 'var(--text-muted)' }}>{C.copy.registerLead}</p></div>
+          {authNote && <div role="status" className="note">{authNote}</div>}
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
             <label className="field">First name<input className="input" style={{ padding: '0 12px' }} autoComplete="given-name" value={F.first} onChange={fset('first')} /></label>
             <label className="field">Last name<input className="input" style={{ padding: '0 12px' }} autoComplete="family-name" value={F.last} onChange={fset('last')} /></label>
           </div>
-          <label className="field">Email address<input className="input" type="email" autoComplete="email" value={F.email} onChange={fset('email')} /></label>
-          <label className="field">Password<input className="input" type="password" autoComplete="new-password" value={F.pw} onChange={fset('pw')} /><span className="t-meta">At least 8 characters</span></label>
-          <label className="field">Confirm password<input className="input" type="password" autoComplete="new-password" value={F.pw2} onChange={fset('pw2')} /></label>
           <label style={{ display: 'flex', gap: 10, alignItems: 'flex-start', font: '400 14px/20px var(--font-body)', color: 'var(--text-body)', cursor: 'pointer' }}>
             <input type="checkbox" checked={F.terms} onChange={fset('terms')} style={{ width: 20, height: 20, accentColor: 'var(--brand)', margin: 0, flex: 'none' }} />
             <span>I agree to the Terms and Privacy Policy. Marketing emails are optional and can be chosen later.</span>
           </label>
           <Err text={authErr} />
-          <Button onClick={submitRegister} disabled={authBusy}>{authBusy ? 'Creating account…' : 'Create Account'}</Button>
+          <Button onClick={() => sendCode(true)} disabled={authBusy}>{authBusy ? 'Sending…' : 'Create Account'}</Button>
+          <button onClick={() => { setAuthStep('email'); setAuthErr(''); setAuthNote(''); }} className="t-link" style={{ alignSelf: 'flex-start', padding: 0 }}>Use a different email</button>
         </div>}
-        {authMode === 'reset' && <div className="col" style={{ gap: 16 }}>
-          <div><h1 className="t-h1" style={{ marginBottom: 4 }}>Choose a New Password</h1><p className="t-lead" style={{ color: 'var(--text-muted)' }}>Enter a new password for your account.</p></div>
-          <label className="field">New password<input className="input" type="password" autoComplete="new-password" value={F.pw} onChange={fset('pw')} /><span className="t-meta">At least 8 characters</span></label>
-          <label className="field">Confirm password<input className="input" type="password" autoComplete="new-password" value={F.pw2} onChange={fset('pw2')} /></label>
+        {authStep === 'code' && <div className="col" style={{ gap: 16 }}>
+          <div><h1 className="t-h1" style={{ marginBottom: 4 }}>Check Your Email</h1><p className="t-lead" style={{ color: 'var(--text-muted)' }}>{authNote}</p></div>
+          {demoCode && <div role="status" className="note">Demo: no email is sent. Your code is <strong>{demoCode}</strong>.</div>}
+          <label className="field">6-digit code<input className="input" inputMode="numeric" autoComplete="one-time-code" maxLength={7} value={F.code} onChange={fset('code')} onKeyDown={ev => ev.key === 'Enter' && submitCode()} /></label>
           <Err text={authErr} />
-          <Button onClick={submitReset} disabled={authBusy}>Save Password</Button>
+          <Button onClick={submitCode} disabled={authBusy}>{authBusy ? 'Checking…' : 'Sign In'}</Button>
+          <div style={{ display: 'flex', justifyContent: 'space-between', gap: 12 }}>
+            <button onClick={() => sendCode(!!F.first.trim() && F.terms)} className="t-link" style={{ padding: 0 }}>Send a new code</button>
+            <button onClick={() => { setAuthStep('email'); setAuthErr(''); setAuthNote(''); setDemoCode(''); }} className="t-link" style={{ padding: 0 }}>Use a different email</button>
+          </div>
         </div>}
       </div>
     ),
@@ -243,10 +221,6 @@ export default function CustomerApp({ sb, mobile, onSwitch, onStaffSignIn }: { s
             <span style={{ font: '500 13px/20px var(--font-body)', color: 'var(--text-subtle)' }}>{fmtDL(todayIso())}</span>
             <h1 className="t-h1">{me ? `${greetWord()}, ${me.first}` : `Welcome to ${C.name}`}</h1>
           </div>
-          {user && !user.email_confirmed_at && <div className="card-md" style={{ margin: '0 20px', padding: '14px 16px', display: 'flex', flexDirection: 'column', gap: 8 }}>
-            <span className="t-strong14">Please verify your email address</span><span style={{ font: '400 13px/18px var(--font-body)', color: 'var(--text-muted)' }}>We’ve sent a link to {user.email}.</span>
-            <div><SmallButton tone="outline" onClick={async () => { await sb.auth.resend({ type: 'signup', email: user.email! }); toast('Verification email sent.'); }}>Resend</SmallButton></div>
-          </div>}
           {!uid && <div style={{ margin: '0 20px', borderRadius: 16, overflow: 'hidden', position: 'relative', minHeight: 200, display: 'flex', flexDirection: 'column', justifyContent: 'flex-end', boxShadow: '0 20px 25px -5px rgba(0,0,0,.1)' }}>
             <img src={IMG.mats} alt={C.copy.venuePhotoAlt} style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'cover' }} />
             <div style={{ position: 'absolute', inset: 0, background: 'linear-gradient(180deg,rgba(0,0,0,.1),rgba(0,0,0,.8))' }} />
@@ -786,8 +760,8 @@ export default function CustomerApp({ sb, mobile, onSwitch, onStaffSignIn }: { s
   };
 
   function resetFilters() { setCat('All'); setFl({ ins: '', format: '', level: '' }); setQ(''); }
-  function startSignin() { setAuthMode('signin'); setAuthErr(''); setAuthNote(''); go('auth'); }
-  function startRegister() { setAuthMode('register'); setAuthErr(''); setAuthNote(''); go('auth'); }
+  function startSignin() { setAuthStep('email'); setAuthErr(''); setAuthNote(''); go('auth'); }
+  function startRegister() { setAuthStep('email'); setAuthErr(''); setAuthNote(''); go('auth'); }
 
   // ---------------------------------------------------------------- sheets
   const TestCard = ({ value, set }: { value: string; set: (c: string) => void }) => (
@@ -942,7 +916,7 @@ export default function CustomerApp({ sb, mobile, onSwitch, onStaffSignIn }: { s
   };
 
   // ---------------------------------------------------------------- chrome
-  const title = scr === 'service' ? e.svc(P.svc)?.name || 'Service' : scr === 'instructor' ? e.ins(P.iid).name : scr === 'auth' ? (authMode === 'register' ? 'Create Account' : authMode === 'reset' ? 'Reset Password' : 'Sign In') : TITLES[scr] || '';
+  const title = scr === 'service' ? e.svc(P.svc)?.name || 'Service' : scr === 'instructor' ? e.ins(P.iid).name : scr === 'auth' ? (authStep === 'name' ? 'Create Account' : 'Sign In') : TITLES[scr] || '';
   const showTabs = isTab || SUBPAGES.includes(scr);
   const openNotifs = async () => { go('notifs'); if (unread) await rpc('mark_notifications_read'); };
 

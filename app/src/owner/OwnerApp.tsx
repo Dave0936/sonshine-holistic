@@ -1,9 +1,8 @@
 // Management app for owners and administrators.
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import type { SupabaseClient } from '@supabase/supabase-js';
 import { Avatar, Button, SmallButton } from '../ds';
 import { Model, HOLDS, chip } from '../lib/model';
-import { useStudio } from '../lib/studio';
+import { useStudio, type StudioClient, type StudioMe } from '../lib/studio';
 import { st } from '../lib/content';
 import { C, T } from '../config';
 import { IMG, img, addDays, download, fmtD, fmtDL, fmtT, fmtTs, fmtTsT, money, greetWord, hhmm, iso, ms, todayIso } from '../lib/format';
@@ -22,7 +21,7 @@ const EMPTY_INS = { id: '', name: '', role: C.defaults.providerRole, bio: '', er
 
 const TITLES: Record<string, string> = { session: 'Session', newSession: 'Add Sessions', customer: T.Customer, requests: 'Appointment Requests', events: `Events & ${T.Events}`, products: `${T.Bundles} & Pricing`, payments: 'Payments', reports: 'Reports', instructors: T.Providers, classes: T.Sessions, classEdit: T.Session, insEdit: T.Provider, settings: `${T.Venue} Settings`, audit: 'Audit Log' };
 
-export default function OwnerApp({ sb, mobile, onSwitch }: { sb: SupabaseClient; mobile: boolean; onSwitch?: () => void }) {
+export default function OwnerApp({ sb, mobile, onSwitch }: { sb: StudioClient; mobile: boolean; onSwitch?: () => void }) {
   const { user, db, error, rpc, reload } = useStudio(sb, 'owner');
   const [nav, setNav] = useState<Nav>({ screen: 'dash', p: {} });
   const [stack, setStack] = useState<Nav[]>([]);
@@ -33,7 +32,8 @@ export default function OwnerApp({ sb, mobile, onSwitch }: { sb: SupabaseClient;
   const toastTimer = useRef<ReturnType<typeof setTimeout>>();
   const scrollRef = useRef<HTMLDivElement>(null);
 
-  const [login, setLogin] = useState({ email: '', pw: '', err: '', busy: false });
+  const [login, setLogin] = useState({ err: '', busy: '' });
+  const [sm, setSm] = useState<StudioMe | null>(null);
   const [day, setDay] = useState(todayIso());
   const [bq, setBq] = useState(''); const [bStatus, setBStatus] = useState('all');
   const [cq, setCq] = useState(''); const [pq, setPq] = useState('');
@@ -55,6 +55,8 @@ export default function OwnerApp({ sb, mobile, onSwitch }: { sb: SupabaseClient;
   const act = async (fn: string, args: Record<string, unknown>, ok?: string) => { const r = await rpc(fn, args); if (r.err) toast(r.err); else if (ok) toast(ok); return r; };
 
   useEffect(() => { scrollRef.current?.scrollTo(0, 0); }, [nav]);
+  // How staff sign in here (Cloudflare Access, demo logins, or not set up), and who is signed in.
+  useEffect(() => { sb.studioMe().then(setSm, () => setLogin(l => ({ ...l, err: 'Couldn’t reach the studio — check your connection and try again.' }))); }, [sb, user]);
 
   const e = useMemo(() => (db ? new Model(db) : null), [db]);
   const me = e && user ? e.user(user.id) : undefined;
@@ -66,33 +68,33 @@ export default function OwnerApp({ sb, mobile, onSwitch }: { sb: SupabaseClient;
 
   // ---------------------------------------------------------------- login
   if (!user || !staff || !e) {
-    const signIn = async () => {
-      if (!login.email.trim() || !login.pw) return setLogin({ ...login, err: 'Please enter your email and password.' });
-      setLogin({ ...login, busy: true, err: '' });
-      const { data, error: er } = await sb.auth.signInWithPassword({ email: login.email.trim().toLowerCase(), password: login.pw });
-      if (er || !data.user) return setLogin(l => ({ ...l, busy: false, err: 'That email and password don’t match an account.' }));
-      const { data: ok } = await sb.rpc('is_staff', { uid: data.user.id });
-      if (!ok) {
-        await sb.rpc('log_blocked_staff_access'); await sb.auth.signOut();
-        return setLogin(l => ({ ...l, busy: false, err: `This account doesn’t have ${T.venue} access. Customer accounts can’t open the management area.` }));
-      }
-      setLogin({ email: login.email, pw: '', err: '', busy: false }); setStack([]); setNav({ screen: 'dash', p: {} });
+    const demoSignIn = async (email: string) => {
+      setLogin({ err: '', busy: email });
+      const r = await sb.demoStudioSignIn(email).catch(() => ({ err: 'Couldn’t reach the studio — try again.' }));
+      if (r.err) return setLogin({ err: r.err, busy: '' });
+      setLogin({ err: '', busy: '' }); setStack([]); setNav({ screen: 'dash', p: {} });
     };
-    // A signed-in customer session on this device is not staff — offer a clean sign-in.
-    const stray = !!user && !!db && !staff;
     return (
       <Phone mobile={mobile} dark label={T.management}>
         <Scroll>
           <div style={{ flex: 1, display: 'flex', flexDirection: 'column', justifyContent: 'center', gap: 16, padding: '28px 24px', background: '#fff' }}>
             <img src={IMG.logo} alt={C.name} style={{ width: 140, alignSelf: 'center' }} />
             <div style={{ textAlign: 'center', display: 'flex', flexDirection: 'column', gap: 4 }}><h1 className="t-h1s">{T.management}</h1><span className="t-small">For owners and administrators only</span></div>
-            {stray && <div className="note">This account doesn’t have {T.venue} access. <button className="t-link" style={{ padding: 0 }} onClick={() => sb.auth.signOut()}>Sign out</button></div>}
-            <label className="field">Email address<input className="input" type="email" autoComplete="username" value={login.email} onChange={ev => setLogin({ ...login, email: ev.target.value, err: '' })} /></label>
-            <label className="field">Password<input className="input" type="password" autoComplete="current-password" value={login.pw} onChange={ev => setLogin({ ...login, pw: ev.target.value, err: '' })} onKeyDown={ev => ev.key === 'Enter' && signIn()} /></label>
+            {!sm && <Spinner />}
+            {sm?.signIn === 'access' && <>
+              {sm.refusedEmail && <div className="note">{sm.refusedEmail} doesn’t have {T.venue} access. Customer accounts can’t open the management area. <button className="t-link" style={{ padding: 0 }} onClick={() => sb.signOut('access')}>Sign out</button></div>}
+              <span className="t-small" style={{ textAlign: 'center' }}>We’ll email a one-time code to your {T.venue} address.</span>
+              <Button onClick={() => sb.accessSignIn()}>Sign In with Your Email</Button>
+            </>}
+            {sm?.signIn === 'demo' && <>
+              <span className="t-small" style={{ textAlign: 'center' }}>Demo: choose who to sign in as.</span>
+              {(sm.demoStaff ?? []).map(p => <Button key={p.email} variant="outline" fullWidth disabled={!!login.busy} onClick={() => demoSignIn(p.email)}>
+                {login.busy === p.email ? 'Signing in…' : `${p.first} ${p.last} (${p.role})`}</Button>)}
+            </>}
+            {sm?.signIn === 'none' && <div className="note">Sign-in for {T.management} isn’t set up yet. It needs Cloudflare Access, as described in the app’s README.</div>}
             <Err text={login.err} />
-            <Button onClick={signIn} disabled={login.busy}>{login.busy ? 'Signing in…' : 'Sign In'}</Button>
             {onSwitch && <button onClick={onSwitch} className="t-link" style={{ padding: 8 }}>Back to the {T.Customer} App</button>}
-            {C.demo && <span style={{ font: '400 12px/18px var(--font-body)', color: 'var(--text-subtle)', textAlign: 'center' }}>{C.demo.ownerHint}</span>}
+            {C.demo && sm?.signIn === 'demo' && <span style={{ font: '400 12px/18px var(--font-body)', color: 'var(--text-subtle)', textAlign: 'center' }}>{C.demo.ownerHint}</span>}
           </div>
         </Scroll>
       </Phone>
@@ -371,7 +373,7 @@ export default function OwnerApp({ sb, mobile, onSwitch }: { sb: SupabaseClient;
           <NavRow label={`${T.Venue} Settings`} onClick={() => go('settings')} />
           <NavRow label="Audit Log" onClick={() => go('audit')} />
         </div>
-        <Button variant="outline" fullWidth onClick={() => { sb.auth.signOut(); setStack([]); setSheet(null); }}>Sign Out</Button>
+        <Button variant="outline" fullWidth onClick={() => { sb.signOut(sm?.signIn); setStack([]); setSheet(null); }}>Sign Out</Button>
         {onSwitch && <button onClick={onSwitch} className="t-quiet">Switch to the {T.Customer} App</button>}
       </div>
     ),

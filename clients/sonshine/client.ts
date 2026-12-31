@@ -84,7 +84,7 @@ export default defineClient({
   },
 
   demo: {
-    banner: 'Demo data — prices, dates and capacities are demonstration values. Payments are test mode only. Try emma@demo.test or son@demo.test · password demo1234',
-    ownerHint: 'Demo: son@demo.test (owner) or ruth@demo.test (admin) · demo1234. Customer logins are refused.'
+    banner: 'Demo data — prices, dates and capacities are demonstration values. Payments are test mode only. Sign in as emma@demo.test — your code shows on screen, no email is sent',
+    ownerHint: 'Demo: open the studio as Son (owner) or Ruth (admin). Live studios sign in with Cloudflare Access.'
   }
 });

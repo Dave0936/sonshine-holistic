@@ -8,7 +8,8 @@ clients/<id>/
   client.ts    business details, sector wording, copy, feature switches (must match app/src/config/schema.ts)
   theme.css    brand colours, brand-tinted surfaces and fonts (the token names in clients/sonshine/theme.css)
   public/      logo, photos (public/assets/…) and app icons (icon.svg, apple-touch-icon.png, icon-512.png)
-  .env         VITE_SUPABASE_URL and VITE_SUPABASE_PUBLISHABLE_KEY for that client's own Supabase project
+  seed.ts      reference data (instructors, classes, passes, services, events) and the demo story
+  wrangler.toml  that client's own Worker name, D1 database and settings
 ```
 
 Build or run a client with the `CLIENT` environment variable (default `sonshine`):
@@ -37,13 +38,13 @@ in `features` and are not built yet.
 
 Brand and wording go in the build; business content the owner changes goes in the database. The kids pass
 category is in `settings.kids_category` (Studio Settings in the management app), and the welcome
-notification uses `settings.business_name`. Both come from `supabase/migrations/20261218120000_client_settings.sql`.
-Until that migration is applied, the app falls back to `kidsCategory` in `client.ts`.
+notification uses `settings.business_name`. Each client has its own D1 database, created from `app/d1/migrations`
+and filled from that client's `seed.ts`.
 
 ## Adding a client
 
 1. Copy `clients/sonshine` to `clients/<id>`.
-2. Edit `client.ts`, `theme.css`, the images and icons, and `.env`.
-3. Create the client's Supabase project, apply `supabase/migrations`, then set `business_name` and
-   `kids_category` in `settings` and load their own classes, instructors and passes.
-4. `CLIENT=<id> npm run build` and deploy `app/dist`.
+2. Edit `client.ts`, `theme.css`, the images and icons, and `seed.ts` (their classes, instructors and passes).
+3. Create their database: `npx wrangler d1 create <id> --location weur`, then put its id, a new Worker `name` and
+   their `PUBLIC_BASE_URL` in `clients/<id>/wrangler.toml`.
+4. From `app/`: `CLIENT=<id> npm run db:migrate`, then `CLIENT=<id> npm run deploy`.
