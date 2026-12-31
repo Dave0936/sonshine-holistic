@@ -9,13 +9,15 @@ const customerClient = makeClient('customer');
 const ownerClient = makeClient('studio');
 
 // ?app=owner, or /studio (where Cloudflare Access brings staff back after signing in), opens the
-// management app on a phone; ?layout=customer|owner shows one phone on a computer.
+// management app on its own: full screen on a phone, full width on a computer.
+// ?layout=customer|owner shows one phone on a computer.
 const params = new URLSearchParams(location.search);
 const studioPath = location.pathname.replace(/\/+$/, '').endsWith('/studio');
 
 export default function App() {
   const [mobile, setMobile] = useState(() => window.innerWidth < 600);
   const [mApp, setMApp] = useState(params.get('app') === 'owner' || studioPath ? 'owner' : 'customer');
+  const ownerAlone = params.get('app') === 'owner' || studioPath;
   useEffect(() => { const f = () => setMobile(window.innerWidth < 600); window.addEventListener('resize', f); return () => window.removeEventListener('resize', f); }, []);
 
   if (mobile) {
@@ -23,6 +25,11 @@ export default function App() {
     return mApp === 'owner'
       ? <OwnerApp sb={ownerClient} mobile onSwitch={to('customer')} />
       : <CustomerApp sb={customerClient} mobile onSwitch={to('owner')} onStaffSignIn={to('owner')} />;
+  }
+
+  if (ownerAlone) {
+    const toCustomer = () => { const u = new URL(location.href); u.searchParams.delete('app'); u.pathname = u.pathname.replace(/\/studio\/*$/, '/'); location.href = u.toString(); };
+    return <OwnerApp sb={ownerClient} mobile={false} wide onSwitch={toCustomer} />;
   }
 
   const layout = params.get('layout');
@@ -46,7 +53,10 @@ export default function App() {
           <CustomerApp sb={customerClient} mobile={false} onStaffSignIn={() => document.querySelector(`[aria-label="${T.management}"]`)?.scrollIntoView({ behavior: 'smooth' })} />
         </div>}
         {layout !== 'customer' && <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 14 }}>
-          <span style={{ font: '600 12px/20px var(--font-body)', letterSpacing: '.08em', textTransform: 'uppercase', color: '#fff', background: 'var(--surface-dark)', borderRadius: 6, padding: '4px 12px' }}>{T.management}</span>
+          <span style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+            <span style={{ font: '600 12px/20px var(--font-body)', letterSpacing: '.08em', textTransform: 'uppercase', color: '#fff', background: 'var(--surface-dark)', borderRadius: 6, padding: '4px 12px' }}>{T.management}</span>
+            <a href="/studio" style={{ font: '600 13px/20px var(--font-body)' }}>Open full width ↗</a>
+          </span>
           <OwnerApp sb={ownerClient} mobile={false} />
         </div>}
       </div>
