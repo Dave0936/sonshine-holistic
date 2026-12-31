@@ -55,7 +55,9 @@ In Studio Management, the owner can rebuild it for the current day under **More 
 
 ## Deploy
 
-From `app/`, signed in to Cloudflare (`npx wrangler login`):
+The Cloudflare version runs at https://sonshine-holistic-next.david-e1a.workers.dev. The Cloudflare dashboard builds it from this branch (Worker `sonshine-holistic-next`: path `app`, build `npm run build`, deploy `npx wrangler deploy -c ../clients/sonshine/wrangler.toml`).
+
+To deploy by hand instead, from `app/`, signed in to Cloudflare (`npx wrangler login`):
 
 ```bash
 npm run db:migrate   # create the tables in the client's D1 database
