@@ -317,6 +317,7 @@ export default function CustomerApp({ sb, mobile, onSwitch, onStaffSignIn }: { s
       };
       const list = db!.sessions.filter(s => (ql ? e.start(s) > now - 36e5 : s.date === day) && match(s)).sort((a, b) => e.start(a) - e.start(b));
       const fb = chip(nF > 0), hasAny = cat !== 'All' || nF > 0 || !!ql;
+      const closed = e.closedOn(day);
       return (
         <div style={{ display: 'flex', flexDirection: 'column', paddingBottom: 28 }}>
           <div style={{ background: '#fff', padding: '16px 0 12px', display: 'flex', flexDirection: 'column', gap: 12, boxShadow: '0 1px 2px rgba(0,0,0,.05)' }}>
@@ -336,8 +337,9 @@ export default function CustomerApp({ sb, mobile, onSwitch, onStaffSignIn }: { s
             {ql ? `RESULTS FOR “${q.trim().toUpperCase()}”` : fmtDL(day).toUpperCase()}
           </div>
           <div style={{ margin: '0 20px', background: 'var(--surface-cream)', borderRadius: '0 0 12px 12px', padding: 12, display: 'flex', flexDirection: 'column', gap: 10, boxShadow: '0 4px 6px -1px rgba(0,0,0,.08)' }}>
+            {!ql && closed && <div className="note" role="status" style={{ background: '#fff' }}><b>The {T.venue} is closed {closed.start_date === closed.end_date ? `on ${fmtD(day)}` : `${fmtD(closed.start_date)} to ${fmtD(closed.end_date)}`}</b>{closed.reason ? ` (${closed.reason})` : ''}. If you were booked in, your credit or payment has been returned.</div>}
             {list.map(s => <ClassRowItem key={s.id} it={item(s, !!ql)} />)}
-            {list.length === 0 && <div style={{ padding: '28px 12px', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 10, textAlign: 'center' }}>
+            {list.length === 0 && !(closed && !ql) && <div style={{ padding: '28px 12px', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 10, textAlign: 'center' }}>
               <span style={{ font: '600 18px/24px var(--font-display)', color: 'var(--text-heading)' }}>Nothing here</span>
               <span className="t-small">{ql ? `No upcoming ${T.sessions} match your search.` : cat !== 'All' || nF ? `No ${T.sessions} match these filters on this day.` : `There are no ${T.sessions} scheduled on this day.`}</span>
               {hasAny && <SmallButton tone="outline" onClick={resetFilters}>Clear Filters</SmallButton>}

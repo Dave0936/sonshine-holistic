@@ -61,6 +61,9 @@ export class Model {
     };
   }
 
+  /** The closure covering a date, if the studio is closed that day. */
+  closedOn(date: string) { return (this.db.closures ?? []).find(x => x.start_date <= date && date <= x.end_date); }
+
   // The 14-day strip used by both timetables.
   days(sel: string, uid: string | null, pick: (d: string) => void) {
     const t = new Date(); t.setHours(0, 0, 0, 0);
