@@ -7,7 +7,7 @@ import { st } from '../lib/content';
 import { C, T } from '../config';
 import { IMG, img, addDays, download, fmtD, fmtDL, fmtT, fmtTs, fmtTsT, money, greetWord, hhmm, iso, ms, todayIso } from '../lib/format';
 import type { Session } from '../lib/types';
-import { BackHeader, Chip, DayStrip, Err, ICONS, NavRow, Phone, Pill, Scroll, Sheet, Spinner, LoadError, Stepper, TabBar, Toast, Toggle } from '../ui';
+import { Back, BackHeader, Chip, DayStrip, Err, ICONS, NavRow, Phone, Pill, Scroll, Sheet, Spinner, LoadError, Stepper, TabBar, Toast, Toggle } from '../ui';
 
 type Nav = { screen: string; p: Record<string, string> };
 type SheetName = null | 'confirm' | 'booking' | 'adjust';
@@ -21,7 +21,8 @@ const EMPTY_INS = { id: '', name: '', role: C.defaults.providerRole, bio: '', er
 
 const TITLES: Record<string, string> = { session: 'Session', newSession: 'Add Sessions', customer: T.Customer, requests: 'Appointment Requests', events: `Events & ${T.Events}`, products: `${T.Bundles} & Pricing`, payments: 'Payments', reports: 'Reports', instructors: T.Providers, classes: T.Sessions, classEdit: T.Session, insEdit: T.Provider, settings: `${T.Venue} Settings`, audit: 'Audit Log' };
 
-export default function OwnerApp({ sb, mobile, onSwitch }: { sb: StudioClient; mobile: boolean; onSwitch?: () => void }) {
+// wide: full width on a computer, with a sidebar in place of the tab bar and wider layouts.
+export default function OwnerApp({ sb, mobile, wide = false, onSwitch }: { sb: StudioClient; mobile: boolean; wide?: boolean; onSwitch?: () => void }) {
   const { user, db, error, rpc, reload } = useStudio(sb, 'owner');
   const [nav, setNav] = useState<Nav>({ screen: 'dash', p: {} });
   const [stack, setStack] = useState<Nav[]>([]);
@@ -48,6 +49,8 @@ export default function OwnerApp({ sb, mobile, onSwitch }: { sb: StudioClient; m
   const [clo, setClo] = useState({ from: todayIso(), to: todayIso(), reason: '' });
   const [cov, setCov] = useState({ from: todayIso(), to: todayIso(), who: '' });
 
+  // Screens keep their phone padding; at full width the page around them pads instead.
+  const pad = (p: string) => (wide ? 0 : p);
   const toast = (m: string) => { clearTimeout(toastTimer.current); setToastText(m); toastTimer.current = setTimeout(() => setToastText(''), 3200); };
   const go = (screen: string, p: Record<string, string> = {}) => { setStack(s => [...s, nav]); setNav({ screen, p }); setSheet(null); setNotes(null); };
   const tab = (t: string) => { setStack([]); setNav({ screen: t, p: {} }); setSheet(null); };
@@ -65,7 +68,7 @@ export default function OwnerApp({ sb, mobile, onSwitch }: { sb: StudioClient; m
   const staff = !!me && me.active && (me.role === 'owner' || me.role === 'admin');
 
   if (user === undefined || (user && !db)) {
-    return <Phone mobile={mobile} dark label={T.management}>{error ? <LoadError text={error} onRetry={reload} /> : <Spinner />}</Phone>;
+    return <Phone mobile={mobile} wide={wide} dark label={T.management}>{error ? <LoadError text={error} onRetry={reload} /> : <Spinner />}</Phone>;
   }
 
   // ---------------------------------------------------------------- login
@@ -77,7 +80,7 @@ export default function OwnerApp({ sb, mobile, onSwitch }: { sb: StudioClient; m
       setLogin({ err: '', busy: '' }); setStack([]); setNav({ screen: 'dash', p: {} });
     };
     return (
-      <Phone mobile={mobile} dark label={T.management}>
+      <Phone mobile={mobile} wide={wide} dark label={T.management}>
         <Scroll>
           <div style={{ flex: 1, display: 'flex', flexDirection: 'column', justifyContent: 'center', gap: 16, padding: '28px 24px', background: '#fff' }}>
             <img src={IMG.logo} alt={C.name} style={{ width: 140, alignSelf: 'center' }} />
@@ -207,13 +210,14 @@ export default function OwnerApp({ sb, mobile, onSwitch }: { sb: StudioClient; m
       const recent = D.bookings.filter(b => ms(b.created) <= now && e.sess(b.session_id)).sort((a, b) => ms(b.created) - ms(a.created)).slice(0, 5);
       const newCust = D.profiles.filter(u => u.role === 'customer').sort((a, b) => ms(b.joined) - ms(a.joined)).slice(0, 3);
       return (
-        <div style={{ padding: '20px 16px 28px', display: 'flex', flexDirection: 'column', gap: 20 }}>
+        <div style={{ padding: pad('20px 16px 28px'), display: 'flex', flexDirection: 'column', gap: 20 }}>
           <div className="col" style={{ gap: 2 }}><span style={{ font: '500 13px/20px var(--font-body)', color: 'var(--text-subtle)' }}>{fmtDL(today)}</span><h1 className="t-h1s">{greetWord()}, {me!.first}</h1></div>
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
+          <div className="stats">
             {stats.map(([l, v, s]) => <div key={l} className="card-md" style={{ padding: 14, display: 'flex', flexDirection: 'column', gap: 2 }}>
               <span style={{ font: '500 12px/16px var(--font-body)', color: 'var(--text-muted)' }}>{l}</span><span style={{ font: '700 30px/36px var(--font-display)', color: 'var(--brand)' }}>{v}</span><span style={{ font: '400 11px/14px var(--font-body)', color: 'var(--text-subtle)' }}>{s}</span>
             </div>)}
           </div>
+          <div className="split wide-left"><div>
           {attention.length > 0 && <div className="col" style={{ gap: 8 }}><h2 className="t-h2o">Needs Attention</h2>
             {attention.map(([t, l, a], i) => <div key={i} className="card-sm" style={{ padding: '12px 14px', display: 'flex', alignItems: 'center', gap: 10 }}>
               <span style={{ width: 8, height: 8, borderRadius: '50%', background: 'var(--brand)', flex: 'none' }} /><span style={{ flex: 1, font: '400 13px/18px var(--font-body)', color: 'var(--text-strong)' }}>{t}</span><SmallButton tone="outline" onClick={a}>{l}</SmallButton>
@@ -223,6 +227,7 @@ export default function OwnerApp({ sb, mobile, onSwitch }: { sb: StudioClient; m
             {todayS.map(s => <SessionCard key={s.id} s={s} />)}
             {todayS.length === 0 && <span className="t-small">No {T.sessions} scheduled today.</span>}
           </div>
+          </div><div>
           <div className="col" style={{ gap: 8 }}><h2 className="t-h2o">Recent Bookings</h2>
             <div className="card-md col">
               {recent.map(b => { const s = e.sess(b.session_id)!, x = st(b.status); return <button key={b.id} className="listbtn" onClick={() => { setSel(b.id); setSheet('booking'); }} style={{ padding: '12px 14px' }}>
@@ -235,12 +240,52 @@ export default function OwnerApp({ sb, mobile, onSwitch }: { sb: StudioClient; m
               <span className="t-strong14">{u.first} {u.last}</span><span style={{ font: '400 12px/20px var(--font-body)', color: 'var(--text-muted)' }}>Joined {fmtTs(u.joined)}</span>
             </div>)}
           </div>
+          </div></div>
         </div>
       );
     },
 
     sessions: () => {
       const dayS = D.sessions.filter(s => s.date === day).sort((a, b) => e.start(a) - e.start(b));
+      if (wide) {
+        // The week (Monday first) holding the chosen day, one column a day.
+        const d0 = new Date(day + 'T12:00:00'), mon = addDays(d0, -((d0.getDay() + 6) % 7));
+        const week = Array.from({ length: 7 }, (_, i) => iso(addDays(mon, i)));
+        const shift = (n: number) => setDay(iso(addDays(d0, n)));
+        return (
+          <div className="col" style={{ gap: 16 }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+              <SmallButton tone="outline" onClick={() => shift(-7)}>‹ Previous</SmallButton>
+              <SmallButton tone="outline" onClick={() => setDay(today)}>This Week</SmallButton>
+              <SmallButton tone="outline" onClick={() => shift(7)}>Next ›</SmallButton>
+              <span style={{ font: '600 16px/22px var(--font-display)', color: 'var(--text-strong)', marginLeft: 6 }}>{fmtD(week[0])} – {fmtD(week[6])}</span>
+              <span style={{ flex: 1 }} />
+              <SmallButton tone="brand" onClick={() => { setNw({ ...nw, date: day < today ? today : day }); go('newSession'); }}>+ Add Session</SmallButton>
+            </div>
+            <div className="week">
+              {week.map(ds => {
+                const list = D.sessions.filter(s => s.date === ds).sort((a, b) => e.start(a) - e.start(b)), closed = e.closedOn(ds), d = new Date(ds + 'T12:00:00');
+                return (
+                  <div key={ds} className="week-day" style={ds === today ? { boxShadow: 'inset 0 0 0 2px var(--brand)' } : undefined}>
+                    <div className="wk-head" aria-label={fmtDL(ds)}>
+                      <span style={{ font: '600 12px/16px var(--font-body)', textTransform: 'uppercase', letterSpacing: '.06em', color: 'var(--text-muted)' }}>{fmtD(ds).split(' ')[0]}</span>
+                      <span style={{ font: '700 20px/24px var(--font-display)', color: ds === today ? 'var(--brand)' : 'var(--text-strong)' }}>{d.getDate()}</span>
+                    </div>
+                    {closed && <span className="tag" style={{ background: '#FEF9C3', color: '#713F12', alignSelf: 'flex-start' }}>Closed{closed.reason ? `: ${closed.reason}` : ''}</span>}
+                    {list.map(s => { const v = ov(s); return (
+                      <button key={s.id} className="wk-card" onClick={v.open} style={{ opacity: v.opacity }}>
+                        <span style={{ font: '600 12px/16px var(--font-body)', color: 'var(--brand)' }}>{v.time}</span>
+                        <span style={{ font: '600 13px/17px var(--font-display)', color: 'var(--text-heading)' }}>{v.name}</span>
+                        <div className="bar" style={{ height: 4 }}><div style={{ width: v.pct, background: v.barBg }} /></div>
+                        <span style={{ display: 'flex', justifyContent: 'space-between', gap: 4, font: '400 11px/14px var(--font-body)', color: 'var(--text-muted)' }}><span style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{v.insName.split(' ')[0]}</span><span style={{ flex: 'none', fontWeight: 600, color: 'var(--text-strong)' }}>{v.cancelled ? 'Cancelled' : v.occ}</span></span>
+                      </button>); })}
+                    {list.length === 0 && !closed && <span className="t-meta" style={{ padding: '4px 2px' }}>Nothing on</span>}
+                  </div>);
+              })}
+            </div>
+          </div>
+        );
+      }
       return (
         <div style={{ display: 'flex', flexDirection: 'column', paddingBottom: 28 }}>
           <div style={{ background: '#fff', padding: '14px 0 12px', display: 'flex', flexDirection: 'column', gap: 12, boxShadow: '0 1px 2px rgba(0,0,0,.05)' }}>
@@ -262,9 +307,7 @@ export default function OwnerApp({ sb, mobile, onSwitch }: { sb: StudioClient; m
       const roster = D.bookings.filter(b => b.session_id === s.id && ['confirmed', 'attended', 'noshow', 'offered'].includes(b.status));
       const waitlist = e.waiting(s.id);
       const custOpts = D.profiles.filter(u => u.role === 'customer' && u.active && !e.myB(u.id, s.id));
-      return (
-        <div style={{ padding: '16px 16px 28px', display: 'flex', flexDirection: 'column', gap: 16 }}>
-          <div className="col" style={{ gap: 4 }}><h1 className="t-h1o">{c.name}</h1><span style={{ font: '500 14px/20px var(--font-body)', color: 'var(--text-body)' }}>{fmtDL(s.date)} · {v.time} – {v.endTime}</span><span style={{ font: '400 13px/18px var(--font-body)', color: 'var(--text-muted)' }}>{v.format} · {v.statusLabel}</span></div>
+      const capCard = (
           <div className="card-md" style={{ padding: 14, display: 'flex', flexDirection: 'column', gap: 14 }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}><span style={{ font: '500 14px/20px var(--font-body)', color: 'var(--text-strong)' }}>Capacity · {v.occ} booked</span>
               <Stepper label="capacity" value={s.cap} onDec={() => act('set_capacity', { p_session: s.id, p_cap: s.cap - 1 })} onInc={() => act('set_capacity', { p_session: s.id, p_cap: s.cap + 1 })} /></div>
@@ -275,6 +318,8 @@ export default function OwnerApp({ sb, mobile, onSwitch }: { sb: StudioClient; m
             <Toggle on={s.waitlist} label="Waitlist open" onClick={() => act('set_session_waitlist', { p_session: s.id, p_open: !s.waitlist })} />
             {link && <span style={{ font: '400 12px/16px var(--font-body)', color: 'var(--text-muted)', wordBreak: 'break-all' }}>Online link: {link}</span>}
           </div>
+      );
+      const register = (<>
           <div className="col" style={{ gap: 8 }}><h2 className="t-h2s">Register</h2>
             {roster.map(b => { const u = e.user(b.user_id), x = st(b.status), a = chip(b.status === 'attended'), n = chip(b.status === 'noshow'); return (
               <div key={b.id} className="card-sm" style={{ padding: 12, display: 'flex', flexDirection: 'column', gap: 8 }}>
@@ -290,6 +335,8 @@ export default function OwnerApp({ sb, mobile, onSwitch }: { sb: StudioClient; m
           {waitlist.length > 0 && <div className="col" style={{ gap: 6 }}><h2 className="t-h2s">Waitlist</h2>
             {waitlist.map((b, i) => <div key={b.id} style={{ background: '#fff', borderRadius: 10, padding: '10px 12px', display: 'flex', justifyContent: 'space-between', font: '400 13px/18px var(--font-body)', color: 'var(--text-strong)' }}><span>{i + 1}. {e.userName(b.user_id)}</span><span style={{ color: 'var(--text-subtle)', fontSize: 11 }}>Joined {fmtTsT(b.created)}</span></div>)}
           </div>}
+      </>);
+      const manage = (<>
           {s.status !== 'cancelled' && <>
             <div className="card-md" style={{ padding: 14, display: 'flex', flexDirection: 'column', gap: 10 }}>
               <span className="t-strong14">Add customer manually</span>
@@ -303,6 +350,11 @@ export default function OwnerApp({ sb, mobile, onSwitch }: { sb: StudioClient; m
             </div>
             <Button variant="outline" fullWidth onClick={() => confirm('Cancel this session?', `All ${v.taken} booked customers will be notified and have their credit or payment returned. This can’t be undone.`, 'Cancel Session', () => act('cancel_session', { p_session: s.id }, 'Session cancelled — customers notified.'))}>Cancel This Session</Button>
           </>}
+      </>);
+      return (
+        <div style={{ padding: pad('16px 16px 28px'), display: 'flex', flexDirection: 'column', gap: 16 }}>
+          <div className="col" style={{ gap: 4 }}><h1 className="t-h1o">{c.name}</h1><span style={{ font: '500 14px/20px var(--font-body)', color: 'var(--text-body)' }}>{fmtDL(s.date)} · {v.time} – {v.endTime}</span><span style={{ font: '400 13px/18px var(--font-body)', color: 'var(--text-muted)' }}>{v.format} · {v.statusLabel}</span></div>
+          {wide ? <div className="split wide-left"><div>{register}</div><div>{capCard}{manage}</div></div> : <>{capCard}{register}{manage}</>}
         </div>
       );
     },
@@ -317,7 +369,7 @@ export default function OwnerApp({ sb, mobile, onSwitch }: { sb: StudioClient; m
         setDay(nw.date); back(); const n = Number(r.count) || 1, sk = Number(r.skipped) || 0; toast(`${n} session${n > 1 ? 's' : ''} added to the ${T.timetable}.${sk ? ` ${sk} skipped: the ${T.venue} is closed then.` : ''}`);
       };
       return (
-        <div style={{ padding: '20px 16px 28px', display: 'flex', flexDirection: 'column', gap: 14 }}>
+        <div className="narrow" style={{ padding: pad('20px 16px 28px'), display: 'flex', flexDirection: 'column', gap: 14 }}>
           <label className="field">{T.Session}<select className="input" value={nw.cls} onChange={ev => setNw({ ...nw, cls: ev.target.value })}>{D.classes.filter(x => x.active || x.id === nw.cls).map(x => <option key={x.id} value={x.id}>{x.name} — {e.ins(x.ins).name}</option>)}</select></label>
           <label className="field">Date<select className="input" value={nw.date} onChange={ev => setNw({ ...nw, date: ev.target.value })}>{Array.from({ length: 56 }, (_, i) => iso(addDays(t, i))).map(ds => <option key={ds} value={ds}>{fmtDL(ds)}</option>)}</select></label>
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
@@ -341,17 +393,23 @@ export default function OwnerApp({ sb, mobile, onSwitch }: { sb: StudioClient; m
         return Math.abs(e.start(s) - now) < 14 * 864e5;
       }).sort((a, b) => Math.abs(e.start(e.sess(a.session_id)!) - now) - Math.abs(e.start(e.sess(b.session_id)!) - now)).slice(0, 60);
       return (
-        <div style={{ padding: '16px 16px 28px', display: 'flex', flexDirection: 'column', gap: 12 }}>
-          <h1 className="t-h1o">Bookings</h1>
-          <input type="search" aria-label="Search bookings" placeholder={`Search name, email, ${T.session} or ${T.provider}`} value={bq} onChange={ev => setBq(ev.target.value)} className="input sm" />
-          <div className="hscroll" style={{ margin: '0 -16px', padding: '0 16px' }}>{[['all', 'All'], ['confirmed', 'Confirmed'], ['waitlisted', 'Waitlist'], ['cancelled', 'Cancelled'], ['attended', 'Attended']].map(([k, l]) => <Chip key={k} on={bStatus === k} label={l} onClick={() => setBStatus(k)} style={{ padding: '0 12px' }} />)}</div>
+        <div style={{ padding: pad('16px 16px 28px'), display: 'flex', flexDirection: 'column', gap: 12 }}>
+          {!wide && <h1 className="t-h1o">Bookings</h1>}
+          <input type="search" aria-label="Search bookings" placeholder={`Search name, email, ${T.session} or ${T.provider}`} value={bq} onChange={ev => setBq(ev.target.value)} className="input sm" style={wide ? { maxWidth: 420 } : undefined} />
+          <div className="hscroll" style={wide ? undefined : { margin: '0 -16px', padding: '0 16px' }}>{[['all', 'All'], ['confirmed', 'Confirmed'], ['waitlisted', 'Waitlist'], ['cancelled', 'Cancelled'], ['attended', 'Attended']].map(([k, l]) => <Chip key={k} on={bStatus === k} label={l} onClick={() => setBStatus(k)} style={{ padding: '0 12px' }} />)}</div>
           <span className="t-meta">Showing bookings within two weeks of today</span>
+          {wide ? <table className="tbl"><thead><tr><th>{T.Customer}</th><th>{T.Session}</th><th>Date</th><th>{T.Provider}</th><th>Paid with</th><th>Status</th></tr></thead><tbody>
+            {bl.map(b => { const s = e.sess(b.session_id)!, x = st(b.status), u = e.user(b.user_id), open = () => { setSel(b.id); setSheet('booking'); }; return <tr key={b.id} role="button" tabIndex={0} onClick={open} onKeyDown={ev => ev.key === 'Enter' && open()}>
+              <td><span className="col"><span className="t-strong14">{e.userName(b.user_id)}</span><span className="t-muted12">{u?.email}</span></span></td><td>{e.cls(s.cls).name}</td><td style={{ whiteSpace: 'nowrap' }}>{fmtD(s.date)} · {fmtT(hhmm(s.start_time))}</td><td>{e.ins(s.ins).name}</td><td className="t-muted12">{e.payLabel(b) || '—'}</td><td><Pill tone={x}>{x.label}</Pill></td>
+            </tr>; })}
+            {bl.length === 0 && <tr><td colSpan={6} style={{ textAlign: 'center' }}>No bookings match.</td></tr>}
+          </tbody></table> :
           <div className="card-md col">
             {bl.map(b => { const s = e.sess(b.session_id)!, x = st(b.status); return <button key={b.id} className="listbtn" style={{ padding: '12px 14px' }} onClick={() => { setSel(b.id); setSheet('booking'); }}>
               <span className="col" style={{ minWidth: 0 }}><span className="t-strong14">{e.userName(b.user_id)}</span><span className="t-muted12">{e.cls(s.cls).name} · {fmtD(s.date)} · {fmtT(hhmm(s.start_time))}</span></span><Pill tone={x} style={{ alignSelf: 'center' }}>{x.label}</Pill>
             </button>; })}
             {bl.length === 0 && <span className="t-small" style={{ textAlign: 'center', padding: 20 }}>No bookings match.</span>}
-          </div>
+          </div>}
         </div>
       );
     },
@@ -360,9 +418,20 @@ export default function OwnerApp({ sb, mobile, onSwitch }: { sb: StudioClient; m
       const ql = cq.trim().toLowerCase();
       const list = D.profiles.filter(u => u.role === 'customer' && (!ql || `${u.first} ${u.last} ${u.email}`.toLowerCase().includes(ql))).sort((a, b) => a.first.localeCompare(b.first));
       return (
-        <div style={{ padding: '16px 16px 28px', display: 'flex', flexDirection: 'column', gap: 12 }}>
-          <h1 className="t-h1o">{T.Customers}</h1>
-          <input type="search" aria-label="Search customers" placeholder="Search by name or email" value={cq} onChange={ev => setCq(ev.target.value)} className="input sm" />
+        <div style={{ padding: pad('16px 16px 28px'), display: 'flex', flexDirection: 'column', gap: 12 }}>
+          {!wide && <h1 className="t-h1o">{T.Customers}</h1>}
+          <input type="search" aria-label="Search customers" placeholder="Search by name or email" value={cq} onChange={ev => setCq(ev.target.value)} className="input sm" style={wide ? { maxWidth: 420 } : undefined} />
+          {wide ? <table className="tbl"><thead><tr><th>Name</th><th>Email</th><th>Joined</th><th>Attended</th><th>Next {T.session}</th><th style={{ textAlign: 'right' }}>Credits</th></tr></thead><tbody>
+            {list.map(u => { const cr = e.activePasses(u.id).reduce((a, p) => a + e.bal(p.id), 0), mine = D.bookings.filter(b => b.user_id === u.id);
+              const next = mine.filter(b => b.status === 'confirmed').map(b => e.sess(b.session_id)).filter((x): x is Session => !!x && e.start(x) > now).sort((a, b) => e.start(a) - e.start(b))[0];
+              const open = () => go('customer', { uid: u.id });
+              return <tr key={u.id} role="button" tabIndex={0} onClick={open} onKeyDown={ev => ev.key === 'Enter' && open()} style={{ opacity: u.active ? 1 : 0.6 }}>
+                <td><span style={{ display: 'flex', alignItems: 'center', gap: 10 }}><Avatar initials={((u.first[0] || '?') + (u.last[0] || '')).toUpperCase()} size={32} /><span className="t-strong14">{u.first} {u.last}{!u.active ? ' (deactivated)' : ''}</span></span></td>
+                <td>{u.email}</td><td style={{ whiteSpace: 'nowrap' }}>{fmtTs(u.joined)}</td><td>{mine.filter(b => b.status === 'attended').length}</td>
+                <td style={{ whiteSpace: 'nowrap' }}>{next ? `${e.cls(next.cls).name}, ${fmtD(next.date)}` : '—'}</td><td className="num" style={{ color: 'var(--brand)' }}>{cr ? `${cr} credits` : `No ${T.bundle}`}</td>
+              </tr>; })}
+            {list.length === 0 && <tr><td colSpan={6} style={{ textAlign: 'center' }}>No customers match.</td></tr>}
+          </tbody></table> :
           <div className="card-md col">
             {list.map(u => { const cr = e.activePasses(u.id).reduce((a, p) => a + e.bal(p.id), 0); return <button key={u.id} className="listbtn" style={{ padding: '10px 14px', gap: 12, justifyContent: 'flex-start' }} onClick={() => go('customer', { uid: u.id })}>
               <Avatar initials={((u.first[0] || '?') + (u.last[0] || '')).toUpperCase()} size={36} />
@@ -370,7 +439,7 @@ export default function OwnerApp({ sb, mobile, onSwitch }: { sb: StudioClient; m
               <span style={{ font: '500 12px/16px var(--font-body)', color: 'var(--brand)', flex: 'none' }}>{cr ? `${cr} credits` : `No ${T.bundle}`}</span>
             </button>; })}
             {list.length === 0 && <span className="t-small" style={{ textAlign: 'center', padding: 20 }}>No customers match.</span>}
-          </div>
+          </div>}
         </div>
       );
     },
@@ -382,8 +451,7 @@ export default function OwnerApp({ sb, mobile, onSwitch }: { sb: StudioClient; m
       const passes = D.passes.filter(p => p.user_id === u.id).sort((a, b) => ms(b.purchased) - ms(a.purchased));
       const pays = D.payments.filter(p => p.user_id === u.id).sort((a, b) => ms(b.at) - ms(a.at)).slice(0, 6);
       const noteVal = notes ?? D.notes[u.id] ?? '';
-      return (
-        <div style={{ padding: '16px 16px 28px', display: 'flex', flexDirection: 'column', gap: 16 }}>
+      const profile = (<>
           <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}><Avatar initials={((u.first[0] || '?') + (u.last[0] || '')).toUpperCase()} size={56} />
             <div className="col" style={{ gap: 2, minWidth: 0 }}><span style={{ font: '700 22px/28px var(--font-display)', color: 'var(--text-strong)' }}>{u.first} {u.last}</span><span style={{ font: '400 13px/18px var(--font-body)', color: 'var(--text-muted)', overflowWrap: 'anywhere' }}>{u.email}</span><span style={{ font: '400 11px/16px var(--font-body)', color: 'var(--text-subtle)' }}>Customer since {fmtTs(u.joined)}</span></div></div>
           <div className="card-sm" style={{ padding: '12px 14px', display: 'flex', flexDirection: 'column', gap: 2, font: '400 13px/20px var(--font-body)', color: 'var(--text-body)' }}>
@@ -397,8 +465,10 @@ export default function OwnerApp({ sb, mobile, onSwitch }: { sb: StudioClient; m
             </div>; })}
             {passes.length === 0 && <span style={{ font: '400 13px/18px var(--font-body)', color: 'var(--text-muted)' }}>No {T.bundles}.</span>}
           </div>
+      </>);
+      const history = (<>
           {bks.length > 0 && <div className="col" style={{ gap: 8 }}><h2 className="t-h2s">Bookings</h2><div className="card-sm col">
-            {bks.slice(0, 8).map(b => { const s = e.sess(b.session_id)!, x = st(b.status); return <button key={b.id} className="listbtn" style={{ padding: '10px 14px' }} onClick={() => { setSel(b.id); setSheet('booking'); }}>
+            {bks.slice(0, wide ? 20 : 8).map(b => { const s = e.sess(b.session_id)!, x = st(b.status); return <button key={b.id} className="listbtn" style={{ padding: '10px 14px' }} onClick={() => { setSel(b.id); setSheet('booking'); }}>
               <span className="col"><span style={{ font: '600 13px/18px var(--font-body)', color: 'var(--text-strong)' }}>{e.cls(s.cls).name}</span><span className="t-muted12">{fmtD(s.date)} · {fmtT(hhmm(s.start_time))}</span></span><Pill tone={x} style={{ alignSelf: 'center' }}>{x.label}</Pill>
             </button>; })}
           </div></div>}
@@ -408,17 +478,23 @@ export default function OwnerApp({ sb, mobile, onSwitch }: { sb: StudioClient; m
               <span style={{ font: '700 13px/18px var(--font-body)', color: 'var(--text-strong)', flex: 'none' }}>{money(p.amount)}</span>
             </div>)}
           </div></div>}
+      </>);
+      const notesBlock = (<>
           <div className="col" style={{ gap: 8 }}><h2 className="t-h2s">Internal Notes</h2>
             <textarea className="input" rows={3} value={noteVal} onChange={ev => setNotes(ev.target.value)} placeholder="Injuries, preferences… (never shown to the customer)" aria-label="Internal notes" style={{ fontSize: 14, lineHeight: '20px' }} />
             <SmallButton tone="brand" onClick={async () => { const r = await act('save_customer_note', { p_user: u.id, p_notes: noteVal }, 'Internal note saved (never shown to the customer).'); if (!r.err) setNotes(null); }} style={{ alignSelf: 'flex-end' }}>Save Note</SmallButton>
           </div>
           <Button variant="outline" fullWidth onClick={() => confirm(u.active ? `Deactivate ${u.first}’s account?` : `Reactivate ${u.first}’s account?`, u.active ? 'They won’t be able to sign in or book. Their history is kept.' : 'They’ll be able to sign in and book again.', u.active ? 'Deactivate' : 'Reactivate', () => act('set_customer_active', { p_user: u.id, p_active: !u.active }))}>{u.active ? 'Account active' : 'Account deactivated'} — Change</Button>
+      </>);
+      return (
+        <div style={{ padding: pad('16px 16px 28px'), display: 'flex', flexDirection: 'column', gap: 16 }}>
+          {wide ? <div className="split"><div>{profile}{notesBlock}</div><div>{history}</div></div> : <>{profile}{history}{notesBlock}</>}
         </div>
       );
     },
 
     more: () => (
-      <div style={{ padding: '16px 16px 28px', display: 'flex', flexDirection: 'column', gap: 14 }}>
+      <div style={{ padding: pad('16px 16px 28px'), display: 'flex', flexDirection: 'column', gap: 14 }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}><Avatar initials={meLabel.ini} size={48} /><div className="col"><span style={{ font: '700 20px/26px var(--font-display)', color: 'var(--text-strong)' }}>{meLabel.name}</span><span style={{ font: '500 13px/18px var(--font-body)', color: 'var(--brand)' }}>{meLabel.role}</span></div></div>
         <div className="card-md col">
           <NavRow label="Appointment Requests" onClick={() => go('requests')} right={pend.length > 0 && <span style={{ minWidth: 22, height: 22, borderRadius: 11, background: 'var(--brand)', color: '#fff', font: '600 12px/22px var(--font-body)', textAlign: 'center', padding: '0 6px' }}>{pend.length}</span>} />
@@ -439,8 +515,8 @@ export default function OwnerApp({ sb, mobile, onSwitch }: { sb: StudioClient; m
     requests: () => {
       const reqs = D.requests.slice().sort((a, b) => (a.status === 'pending' ? -1 : 1) - (b.status === 'pending' ? -1 : 1) || ms(b.created) - ms(a.created));
       return (
-        <div style={{ padding: '16px 16px 28px', display: 'flex', flexDirection: 'column', gap: 10 }}>
-          {reqs.map(r => { const x = st(r.status); return (
+        <div style={{ padding: pad('16px 16px 28px'), display: 'flex', flexDirection: 'column', gap: 10 }}>
+          <div className="cards">{reqs.map(r => { const x = st(r.status); return (
             <div key={r.id} className="card-md" style={{ padding: 14, display: 'flex', flexDirection: 'column', gap: 6 }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}><span style={{ font: '600 15px/20px var(--font-body)', color: 'var(--text-strong)' }}>{e.userName(r.user_id)}</span><Pill tone={x}>{x.label.replace(' — not confirmed', '')}</Pill></div>
               <span style={{ font: '600 13px/18px var(--font-body)', color: 'var(--brand)' }}>{r.enquiry || e.svc(r.service)?.name || r.service}</span>
@@ -452,29 +528,29 @@ export default function OwnerApp({ sb, mobile, onSwitch }: { sb: StudioClient; m
                 <SmallButton tone="outline" onClick={() => act('set_request_status', { p_request: r.id, p_status: 'declined' }, 'Declined — customer notified.')}>Decline</SmallButton>
               </div>}
               {r.status === 'accepted' && <SmallButton tone="outline" onClick={() => act('set_request_status', { p_request: r.id, p_status: 'completed' })} style={{ alignSelf: 'flex-start' }}>Mark Completed</SmallButton>}
-            </div>); })}
+            </div>); })}</div>
           {reqs.length === 0 && <span className="t-small" style={{ textAlign: 'center', padding: 20 }}>No requests yet.</span>}
         </div>
       );
     },
 
     events: () => (
-      <div style={{ padding: '16px 16px 28px', display: 'flex', flexDirection: 'column', gap: 10 }}>
-        {D.events.map(x => <div key={x.id} className="card-md" style={{ padding: 14, display: 'flex', flexDirection: 'column', gap: 6 }}>
+      <div style={{ padding: pad('16px 16px 28px'), display: 'flex', flexDirection: 'column', gap: 10 }}>
+        <div className="cards">{D.events.map(x => <div key={x.id} className="card-md" style={{ padding: 14, display: 'flex', flexDirection: 'column', gap: 6 }}>
           <span className="t-card">{x.name}</span>
           <span className="t-muted12">{x.date ? `${fmtD(x.date)} · ${fmtT(hhmm(x.start_time!))}` : 'Dates on enquiry'} · {x.price == null ? 'On enquiry' : money(x.price) + (x.early != null ? ` · early-bird ${money(x.early)}` : '')}</span>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
             <span style={{ font: '600 13px/18px var(--font-body)', color: 'var(--brand)' }}>{x.cap ? `${e.evTaken(x.id)} / ${x.cap} booked` : 'Enquiries only'}</span>
             <Toggle on={x.published} label={<span style={{ font: '500 12px/16px var(--font-body)', color: 'var(--text-body)' }}>{x.published ? 'Published' : 'Hidden'}</span>} onClick={() => act('set_event_published', { p_event: x.id, p_published: !x.published })} style={{ width: 'auto', gap: 8 }} />
           </div>
-        </div>)}
+        </div>)}</div>
       </div>
     ),
 
     products: () => (
-      <div style={{ padding: '16px 16px 28px', display: 'flex', flexDirection: 'column', gap: 10 }}>
+      <div style={{ padding: pad('16px 16px 28px'), display: 'flex', flexDirection: 'column', gap: 10 }}>
         <span style={{ font: '400 13px/20px var(--font-body)', color: 'var(--text-muted)' }}>Price changes apply to future purchases only. Existing {T.bundles} keep their credits and expiry.</span>
-        {D.products.map(p => {
+        <div className="cards">{D.products.map(p => {
           const sold = D.payments.filter(x => x.kind === 'Pass' && x.product_id === p.id && x.status !== 'failed');
           const input = prices[p.id] ?? (p.price / 100).toFixed(2);
           const save = async () => { const v = parseFloat(input); if (isNaN(v) || v < 0) return toast('Enter a valid price.'); const r = await act('set_product_price', { p_product: p.id, p_price: Math.round(v * 100) }, 'Price updated for future purchases.'); if (!r.err) setPrices(({ [p.id]: _, ...rest }) => rest); };
@@ -490,7 +566,7 @@ export default function OwnerApp({ sb, mobile, onSwitch }: { sb: StudioClient; m
                 <Toggle on={p.on_sale} label={<span style={{ font: '500 12px/16px var(--font-body)', color: 'var(--text-body)' }}>{p.on_sale ? 'On sale' : 'Not on sale'}</span>} onClick={() => act('set_product_on_sale', { p_product: p.id, p_on_sale: !p.on_sale })} style={{ width: 'auto', gap: 8 }} />
               </div>
             </div>);
-        })}
+        })}</div>
       </div>
     ),
 
@@ -498,9 +574,15 @@ export default function OwnerApp({ sb, mobile, onSwitch }: { sb: StudioClient; m
       const ql = pq.trim().toLowerCase();
       const pays = D.payments.filter(p => ms(p.at) <= now).filter(p => !ql || `${e.userName(p.user_id)} ${p.label} ${p.ref}`.toLowerCase().includes(ql)).sort((a, b) => ms(b.at) - ms(a.at)).slice(0, 50);
       return (
-        <div style={{ padding: '16px 16px 28px', display: 'flex', flexDirection: 'column', gap: 10 }}>
-          <input type="search" aria-label="Search payments" placeholder="Search name, item or reference" value={pq} onChange={ev => setPq(ev.target.value)} className="input sm" />
+        <div style={{ padding: pad('16px 16px 28px'), display: 'flex', flexDirection: 'column', gap: 10 }}>
+          <input type="search" aria-label="Search payments" placeholder="Search name, item or reference" value={pq} onChange={ev => setPq(ev.target.value)} className="input sm" style={wide ? { maxWidth: 420 } : undefined} />
           <span style={{ font: '500 12px/16px var(--font-body)', color: 'var(--brand-ink)', background: 'var(--surface-blush)', borderRadius: 6, padding: '6px 10px' }}>Test mode — no real money moves</span>
+          {wide ? <table className="tbl"><thead><tr><th>When</th><th>{T.Customer}</th><th>Item</th><th>Reference</th><th>Status</th><th style={{ textAlign: 'right' }}>Amount</th><th /></tr></thead><tbody>
+            {pays.map(p => { const x = st(p.status), name = e.userName(p.user_id); return <tr key={p.id}>
+              <td style={{ whiteSpace: 'nowrap' }}>{fmtTsT(p.at)}</td><td className="t-strong14">{name}</td><td>{p.label}</td><td className="t-muted12">{p.ref}</td><td><Pill tone={x}>{x.label}</Pill></td><td className="num">{money(p.amount)}</td>
+              <td style={{ textAlign: 'right' }}>{p.status === 'succeeded' && <SmallButton tone="outline" onClick={() => confirm(`Refund ${money(p.amount)} to ${name.split(' ')[0]}?`, `${p.label} · ${p.ref}. In test mode no money moves; in production this calls the payment provider and is confirmed by webhook.`, 'Issue Refund', () => act('refund_payment', { p_payment: p.id }, 'Refund recorded.'))}>Refund</SmallButton>}</td>
+            </tr>; })}
+          </tbody></table> :
           <div className="card-md col">
             {pays.map(p => { const x = st(p.status), name = e.userName(p.user_id); return <div key={p.id} className="listrow" style={{ padding: '10px 14px', display: 'flex', flexDirection: 'column', gap: 4 }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}><span style={{ font: '600 13px/18px var(--font-body)', color: 'var(--text-strong)' }}>{name}</span><span style={{ font: '700 13px/18px var(--font-body)', color: 'var(--text-strong)' }}>{money(p.amount)}</span></div>
@@ -510,7 +592,7 @@ export default function OwnerApp({ sb, mobile, onSwitch }: { sb: StudioClient; m
                 {p.status === 'succeeded' && <button onClick={() => confirm(`Refund ${money(p.amount)} to ${name.split(' ')[0]}?`, `${p.label} · ${p.ref}. In test mode no money moves; in production this calls the payment provider and is confirmed by webhook.`, 'Issue Refund', () => act('refund_payment', { p_payment: p.id }, 'Refund recorded.'))} className="t-link" style={{ padding: '6px 0', fontSize: 12, lineHeight: '16px' }}>Refund</button>}
               </div>
             </div>; })}
-          </div>
+          </div>}
         </div>
       );
     },
@@ -541,12 +623,12 @@ export default function OwnerApp({ sb, mobile, onSwitch }: { sb: StudioClient; m
         toast('CSV downloaded.');
       };
       return (
-        <div style={{ padding: '16px 16px 28px', display: 'flex', flexDirection: 'column', gap: 14 }}>
+        <div className="narrow" style={{ padding: pad('16px 16px 28px'), display: 'flex', flexDirection: 'column', gap: 14 }}>
           <div style={{ display: 'flex', gap: 8 }}>{[7, 30, 90].map(n => <Chip key={n} on={period === n} label={`Last ${n} days`} onClick={() => setPeriod(n)} style={{ flex: 1, height: 36, fontSize: 12, padding: 0 }} />)}</div>
           <div style={{ borderRadius: 16, padding: 18, background: 'var(--brand-gradient)', color: '#fff', display: 'flex', flexDirection: 'column', gap: 6 }}>
             <span style={{ font: '500 12px/16px var(--font-body)' }}>Net revenue (test mode)</span><span style={{ font: '700 34px/40px var(--font-display)' }}>{money(gross - refunds)}</span><span style={{ font: '400 12px/16px var(--font-body)' }}>{money(gross)} taken · −{money(refunds)} refunded</span>
           </div>
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
+          <div className="stats">
             {tiles.map(([l, v]) => <div key={l} className="card-sm" style={{ padding: '12px 14px' }}><div style={{ font: '500 12px/16px var(--font-body)', color: 'var(--text-muted)' }}>{l}</div><div style={{ font: '700 24px/30px var(--font-display)', color: 'var(--text-strong)' }}>{v}</div></div>)}
           </div>
           <div className="card-sm" style={{ padding: '12px 14px', display: 'flex', justifyContent: 'space-between', font: '500 13px/20px var(--font-body)', color: 'var(--text-body)' }}><span>{T.Bundle} sales</span><span style={{ fontWeight: 600, color: 'var(--text-strong)' }}>{passPays.length} · {money(passPays.reduce((a, p) => a + p.amount, 0))}</span></div>
@@ -560,16 +642,16 @@ export default function OwnerApp({ sb, mobile, onSwitch }: { sb: StudioClient; m
     },
 
     instructors: () => (
-      <div style={{ padding: '16px 16px 28px', display: 'flex', flexDirection: 'column', gap: 8 }}>
+      <div style={{ padding: pad('16px 16px 28px'), display: 'flex', flexDirection: 'column', gap: 8 }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
           <span style={{ font: '400 13px/20px var(--font-body)', color: 'var(--text-muted)' }}>Hidden {T.providers} don’t appear to {T.customers}.</span>
           <SmallButton tone="brand" onClick={() => openIns()}>+ Add {T.Provider}</SmallButton>
         </div>
-        {D.instructors.map(i => <div key={i.id} onClick={() => openIns(i.id)} role="button" tabIndex={0} className="card-sm" style={{ padding: '12px 14px', display: 'flex', alignItems: 'center', gap: 12, cursor: 'pointer', opacity: i.active ? 1 : 0.6 }}>
+        <div className="cards">{D.instructors.map(i => <div key={i.id} onClick={() => openIns(i.id)} role="button" tabIndex={0} className="card-sm" style={{ padding: '12px 14px', display: 'flex', alignItems: 'center', gap: 12, cursor: 'pointer', opacity: i.active ? 1 : 0.6 }}>
           <Avatar initials={i.ini} size={40} />
           <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column' }}><span className="t-strong14">{i.name}{i.active ? '' : ' (hidden)'}</span><span style={{ font: '400 11px/16px var(--font-body)', color: 'var(--text-muted)' }}>{i.role} · {D.sessions.filter(s => s.ins === i.id && e.start(s) > now && s.status !== 'cancelled').length} upcoming sessions</span></div>
           <span onClick={ev => ev.stopPropagation()}><Toggle on={i.active} onClick={() => act('set_instructor_active', { p_ins: i.id, p_active: !i.active })} style={{ width: 'auto' }} /></span>
-        </div>)}
+        </div>)}</div>
       </div>
     ),
 
@@ -584,15 +666,17 @@ export default function OwnerApp({ sb, mobile, onSwitch }: { sb: StudioClient; m
       const cur = inf.id ? D.instructors.find(i => i.id === inf.id) : undefined;
       const classCount = cur ? D.classes.filter(c => c.ins === cur.id && c.active).length : 0;
       return (
-        <div style={{ padding: '20px 16px 28px', display: 'flex', flexDirection: 'column', gap: 14 }}>
+        <div style={{ padding: pad('20px 16px 28px'), display: 'flex', flexDirection: 'column', gap: 14 }}>
+          <div className="lay"><div>
           <label className="field">Name<input className="input" value={inf.name} onChange={ev => setInf({ ...inf, name: ev.target.value, err: '' })} placeholder="e.g. Amy Lee" /></label>
           <label className="field">Role<input className="input" value={inf.role} onChange={ev => setInf({ ...inf, role: ev.target.value })} placeholder={C.defaults.providerRole} /></label>
           <label className="field">Bio<textarea className="input" rows={4} value={inf.bio} onChange={ev => setInf({ ...inf, bio: ev.target.value })} placeholder="A sentence or two for the Meet the Team page" /></label>
           {cur && <Toggle on={cur.active} label={`Shown to ${T.customers}`} onClick={() => act('set_instructor_active', { p_ins: cur.id, p_active: !cur.active })} />}
           <Err text={inf.err} />
           <Button onClick={save} disabled={inf.busy}>{inf.busy ? 'Saving…' : inf.id ? 'Save Changes' : `Add ${T.Provider}`}</Button>
+          </div><div>
           {cur && coverCard(cur)}
-          {cur && <Button variant="outline" fullWidth onClick={() => confirm(`Remove ${cur.name}?`, classCount ? `${cur.name} is the ${T.provider} for ${classCount} ${classCount > 1 ? T.sessions : T.session}. They’ll be hidden rather than deleted, so past bookings stay intact — reassign their ${T.sessions} afterwards.` : 'If they’ve never taught a session they’ll be deleted; otherwise they’ll be hidden so past bookings stay intact.', `Remove ${T.Provider}`, async () => { const r = await rpc('remove_instructor', { p_id: cur.id }); toast(r.err || String(r.msg)); if (!r.err) back(); })}>Remove {T.Provider}</Button>}
+          {cur && <Button variant="outline" fullWidth onClick={() => confirm(`Remove ${cur.name}?`, classCount ? `${cur.name} is the ${T.provider} for ${classCount} ${classCount > 1 ? T.sessions : T.session}. They’ll be hidden rather than deleted, so past bookings stay intact — reassign their ${T.sessions} afterwards.` : 'If they’ve never taught a session they’ll be deleted; otherwise they’ll be hidden so past bookings stay intact.', `Remove ${T.Provider}`, async () => { const r = await rpc('remove_instructor', { p_id: cur.id }); toast(r.err || String(r.msg)); if (!r.err) back(); })}>Remove {T.Provider}</Button>}</div></div>
         </div>
       );
     },
@@ -600,12 +684,12 @@ export default function OwnerApp({ sb, mobile, onSwitch }: { sb: StudioClient; m
     classes: () => {
       const list = D.classes.slice().sort((a, b) => Number(b.active) - Number(a.active) || a.name.localeCompare(b.name));
       return (
-        <div style={{ padding: '16px 16px 28px', display: 'flex', flexDirection: 'column', gap: 8 }}>
+        <div style={{ padding: pad('16px 16px 28px'), display: 'flex', flexDirection: 'column', gap: 8 }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
             <span style={{ font: '400 13px/20px var(--font-body)', color: 'var(--text-muted)' }}>Add sessions for a {T.session} from the {T.Timetable}.</span>
             <SmallButton tone="brand" onClick={() => openClass()}>+ Add {T.Session}</SmallButton>
           </div>
-          {list.map(c => <div key={c.id} onClick={() => openClass(c.id)} role="button" tabIndex={0} className="card-sm" style={{ padding: 10, display: 'flex', alignItems: 'center', gap: 12, cursor: 'pointer', opacity: c.active ? 1 : 0.6 }}>
+          <div className="cards">{list.map(c => <div key={c.id} onClick={() => openClass(c.id)} role="button" tabIndex={0} className="card-sm" style={{ padding: 10, display: 'flex', alignItems: 'center', gap: 12, cursor: 'pointer', opacity: c.active ? 1 : 0.6 }}>
             <img src={img(c.img)} alt="" style={{ width: 56, height: 56, borderRadius: 8, objectFit: 'cover', flex: 'none' }} />
             <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 2 }}>
               <span className="t-card">{c.name}{c.active ? '' : ' (archived)'}</span>
@@ -613,7 +697,7 @@ export default function OwnerApp({ sb, mobile, onSwitch }: { sb: StudioClient; m
               <span style={{ font: '600 12px/16px var(--font-body)', color: 'var(--brand)' }}>{c.price === 0 ? 'Free' : money(c.price)}{c.pass ? ` or ${T.bundle}` : ''}</span>
             </div>
             <span style={{ color: 'var(--brand)', font: '400 20px/20px var(--font-body)' }}>›</span>
-          </div>)}
+          </div>)}</div>
         </div>
       );
     },
@@ -639,7 +723,7 @@ export default function OwnerApp({ sb, mobile, onSwitch }: { sb: StudioClient; m
       };
       const half = { display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 } as const;
       return (
-        <div style={{ padding: '20px 16px 28px', display: 'flex', flexDirection: 'column', gap: 14 }}>
+        <div className="narrow" style={{ padding: pad('20px 16px 28px'), display: 'flex', flexDirection: 'column', gap: 14 }}>
           <img src={img(f.img)} alt="" style={{ width: '100%', height: 140, objectFit: 'cover', borderRadius: 12 }} />
           <label className="field">Photo<select className="input" value={f.img} onChange={ev => set({ img: ev.target.value })}>{photos.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></label>
           <label className="field">{T.Session} name<input className="input" value={f.name} onChange={ev => set({ name: ev.target.value })} placeholder="e.g. Yin Yoga" /></label>
@@ -672,7 +756,8 @@ export default function OwnerApp({ sb, mobile, onSwitch }: { sb: StudioClient; m
       const S = D.settings;
       const save = (o: Partial<typeof S>) => act('set_settings', { p_cancel_hours: o.cancel_hours ?? S.cancel_hours, p_offer_hours: o.offer_hours ?? S.offer_hours, p_reminders: o.reminders ?? S.reminders });
       return (
-        <div style={{ padding: '16px 16px 28px', display: 'flex', flexDirection: 'column', gap: 14 }}>
+        <div style={{ padding: pad('16px 16px 28px'), display: 'flex', flexDirection: 'column', gap: 14 }}>
+          <div className="lay"><div>
           <div className="card-md" style={{ padding: 14, display: 'flex', flexDirection: 'column', gap: 14 }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10 }}>
               <span className="col"><span style={{ font: '500 14px/20px var(--font-body)', color: 'var(--text-strong)' }}>Cancellation notice</span><span style={{ font: '400 11px/16px var(--font-body)', color: 'var(--text-subtle)' }}>Hours before {T.session} for a free cancellation</span></span>
@@ -691,17 +776,18 @@ export default function OwnerApp({ sb, mobile, onSwitch }: { sb: StudioClient; m
               </select>
             </label>}
           </div>
+          </div><div>
           {closedCard()}
           <div className="card-md" style={{ padding: 14, display: 'flex', flexDirection: 'column', gap: 6, font: '400 13px/20px var(--font-body)', color: 'var(--text-body)' }}>
             <span style={{ font: '600 16px/22px var(--font-display)', color: 'var(--text-strong)' }}>{T.Venue} Details</span><span>{C.name}</span><span>{C.venue.address}</span><span>{C.contact.email}</span><span>Time zone {C.timeZone} · Currency {C.currency} ({C.currencySymbol})</span>
           </div>
-          {me!.role === 'owner' && <Button variant="outline" fullWidth onClick={() => confirm('Reset demonstration data?', `All bookings, passes, payments and requests are replaced with a fresh demo set built around today. The audit log is kept. Don’t use this once the ${T.venue} is live.`, 'Reset Demo', () => act('reset_demo', {}, 'Demo data reset.'))}>Reset Demo Data</Button>}
+          {me!.role === 'owner' && <Button variant="outline" fullWidth onClick={() => confirm('Reset demonstration data?', `All bookings, passes, payments and requests are replaced with a fresh demo set built around today. The audit log is kept. Don’t use this once the ${T.venue} is live.`, 'Reset Demo', () => act('reset_demo', {}, 'Demo data reset.'))}>Reset Demo Data</Button>}</div></div>
         </div>
       );
     },
 
     audit: () => (
-      <div style={{ padding: '16px 16px 28px', display: 'flex', flexDirection: 'column', gap: 8 }}>
+      <div className="narrow" style={{ padding: pad('16px 16px 28px'), display: 'flex', flexDirection: 'column', gap: 8 }}>
         {D.audit.slice(0, 60).map(a => <div key={a.id} style={{ background: '#fff', borderRadius: 10, padding: '10px 12px', boxShadow: '0 1px 3px rgba(0,0,0,.06)', display: 'flex', flexDirection: 'column', gap: 2 }}>
           <span style={{ font: '500 13px/18px var(--font-body)', color: 'var(--text-strong)' }}>{a.action}</span><span style={{ font: '400 11px/16px var(--font-body)', color: 'var(--text-subtle)' }}>{a.actor_label} · {fmtTsT(a.at)}</span>
         </div>)}
@@ -763,8 +849,53 @@ export default function OwnerApp({ sb, mobile, onSwitch }: { sb: StudioClient; m
   };
 
   const title = TITLES[scr] || '';
+  if (wide) {
+    // Which sidebar entry a screen belongs to.
+    const PARENT: Record<string, string> = { session: 'sessions', newSession: 'sessions', customer: 'customers', classEdit: 'classes', insEdit: 'instructors' };
+    const here = PARENT[scr] || scr;
+    const navItem = (key: string, label: string, icon: ReactNode, badge?: number) => (
+      <button key={key} className="od-nav" aria-current={here === key ? 'page' : undefined} onClick={() => tab(key)} title={label}>
+        {icon}<span className="lbl">{label}</span>{!!badge && <span className="od-badge">{badge}</span>}
+      </button>);
+    return (
+      <div className="od" aria-label={T.management}>
+        <nav className="od-side" aria-label="Studio">
+          <div className="od-brand"><img src={IMG.logo} alt={C.name} style={{ height: 40, background: '#fff', borderRadius: 8, padding: '3px 6px', flex: 'none' }} /><span style={{ font: '600 14px/18px var(--font-body)' }}>{T.management}</span></div>
+          {navItem('dash', 'Dashboard', ICONS.dash)}
+          {navItem('sessions', T.Timetable, ICONS.calendar)}
+          {navItem('bookings', 'Bookings', ICONS.check)}
+          {navItem('customers', T.Customers, ICONS.people)}
+          {navItem('requests', 'Requests', ICONS.inbox, pend.length)}
+          <span className="od-group">Manage</span>
+          {navItem('classes', T.Sessions, ICONS.mat)}
+          {navItem('instructors', T.Providers, ICONS.user)}
+          {C.features.events && navItem('events', `Events & ${T.Events}`, ICONS.star)}
+          {navItem('products', `${T.Bundles} & Pricing`, ICONS.ticket)}
+          {navItem('payments', 'Payments', ICONS.card)}
+          {navItem('reports', 'Reports', ICONS.chart)}
+          {navItem('settings', `${T.Venue} Settings`, ICONS.gear)}
+          {navItem('audit', 'Audit Log', ICONS.list)}
+          <div className="od-me">
+            <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}><Avatar initials={meLabel.ini} size={34} /><span className="col lbl" style={{ minWidth: 0 }}><span style={{ font: '600 13px/18px var(--font-body)' }}>{meLabel.name}</span><span style={{ font: '400 12px/16px var(--font-body)', color: 'rgba(255,255,255,.6)' }}>{meLabel.role}</span></span></div>
+            {onSwitch && <button onClick={onSwitch} title={`Open the ${T.Customer} App`}><span className="lbl">Open the {T.Customer} App</span><span aria-hidden="true">↗</span></button>}
+            <button onClick={() => { sb.signOut(sm?.signIn); setStack([]); setSheet(null); }} title="Sign Out"><span className="lbl">Sign Out</span><span className="only-narrow" aria-hidden="true">⎋</span></button>
+          </div>
+        </nav>
+        <main className="od-main">
+          <header className="od-top">
+            {stack.length > 0 && <Back onClick={back} color="var(--text-strong)" />}
+            <h1 style={{ paddingLeft: stack.length ? 0 : 8 }}>{title || { dash: 'Dashboard', sessions: T.Timetable, bookings: 'Bookings', customers: T.Customers }[scr] || ''}</h1>
+            {scr !== 'dash' && <span className="t-small">{fmtDL(today)}</span>}
+          </header>
+          <div className="od-body" ref={scrollRef}><div className="od-page">{(screens[scr] || Missing)()}</div></div>
+        </main>
+        <Toast text={toastText} />
+        <Sheet open={!!sheet} onClose={() => setSheet(null)} mobile={false}>{sheet && sheets[sheet]()}</Sheet>
+      </div>
+    );
+  }
   return (
-    <Phone mobile={mobile} dark label={T.management}>
+    <Phone mobile={mobile} wide={wide} dark label={T.management}>
       {isTab && <div style={{ height: 60, flex: 'none', display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '0 16px', background: 'var(--surface-dark)', color: '#fff' }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}><img src={IMG.logo} alt={C.name} style={{ height: 36, background: '#fff', borderRadius: 8, padding: '3px 6px' }} /><span style={{ font: '600 13px/18px var(--font-body)' }}>{T.Venue}</span></div>
         <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}><span style={{ font: '500 12px/16px var(--font-body)', color: 'var(--border-input)' }}>{meLabel.role}</span><Avatar initials={meLabel.ini} size={34} /></div>

@@ -1,13 +1,19 @@
 // Shared building blocks for both apps: the phone frame, headers, tab bar, sheets and small widgets.
-import { forwardRef, type CSSProperties, type ReactNode } from 'react';
+import { forwardRef, useEffect, type CSSProperties, type ReactNode } from 'react';
 import { IMG } from './lib/format';
 import { SmallButton } from './ds';
 import type { SV } from './lib/model';
 import { C } from './config';
 
 // ---------------------------------------------------------------- frame
-// On a computer the app sits in a 390×844 phone; on a phone it fills the screen.
-export function Phone({ mobile, dark, label, children }: { mobile: boolean; dark?: boolean; label: string; children: ReactNode }) {
+// On a computer the app sits in a 390×844 phone; on a phone it fills the screen. Wide is for
+// Studio Management at full width: its sign-in and loading screens sit in a card mid-screen.
+export function Phone({ mobile, wide, dark, label, children }: { mobile: boolean; wide?: boolean; dark?: boolean; label: string; children: ReactNode }) {
+  if (wide) return (
+    <section aria-label={label} style={{ minHeight: '100dvh', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 24, background: 'var(--surface-dark)' }}>
+      <div style={{ position: 'relative', width: 'min(440px, 100%)', height: 'min(720px, calc(100dvh - 48px))', borderRadius: 20, overflow: 'hidden', background: '#fff', display: 'flex', flexDirection: 'column', boxShadow: '0 25px 50px -12px rgba(0,0,0,.35)' }}>{children}</div>
+    </section>
+  );
   const outer: CSSProperties = mobile
     ? { width: '100vw', height: '100dvh' }
     : { width: 410, height: 864, borderRadius: 56, background: 'var(--surface-dark)', padding: 10, boxShadow: '0 25px 50px -12px rgba(0,0,0,.35)', flex: 'none' };
@@ -60,6 +66,7 @@ export function BackHeader({ title, onBack, dark }: { title: string; onBack: () 
 export const Toast = ({ text }: { text: string }) => text ? <div role="status" aria-live="polite" className="toast">{text}</div> : null;
 
 export function Sheet({ open, onClose, mobile, children }: { open: boolean; onClose: () => void; mobile: boolean; children: ReactNode }) {
+  useEffect(() => { if (!open) return; const f = (ev: KeyboardEvent) => ev.key === 'Escape' && onClose(); addEventListener('keydown', f); return () => removeEventListener('keydown', f); }, [open, onClose]);
   if (!open) return null;
   return (
     <div className="sheet-wrap">
@@ -99,6 +106,13 @@ export const ICONS = {
   user: svg(<><circle cx="12" cy="8" r="4" /><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6" /></>),
   dash: svg(<><rect x="3" y="3" width="7" height="9" rx="1.5" /><rect x="14" y="3" width="7" height="5" rx="1.5" /><rect x="14" y="12" width="7" height="9" rx="1.5" /><rect x="3" y="16" width="7" height="5" rx="1.5" /></>),
   people: svg(<><circle cx="9" cy="8" r="3.5" /><path d="M2.5 20c1-3.5 3.5-5 6.5-5s5.5 1.5 6.5 5" /><circle cx="17" cy="9" r="2.5" /><path d="M17 14c2.3 0 3.8 1.2 4.5 3.5" /></>),
+  inbox: svg(<><path d="M3 13l2.5-8h13L21 13v6a1 1 0 01-1 1H4a1 1 0 01-1-1z" /><path d="M3 13h5l1.5 2.5h5L16 13h5" /></>),
+  star: svg(<path d="M12 3.5l2.6 5.3 5.9.9-4.25 4.1 1 5.8L12 16.9l-5.25 2.7 1-5.8L3.5 9.7l5.9-.9z" />),
+  card: svg(<><rect x="2.5" y="5" width="19" height="14" rx="2" /><path d="M2.5 10h19M6.5 15h4" /></>),
+  chart: svg(<><path d="M4 20V10M10 20V4M16 20v-7M22 20H2" /></>),
+  mat: svg(<><rect x="6" y="3" width="12" height="18" rx="2" /><path d="M9 7h6M9 11h6M9 15h4" /></>),
+  gear: svg(<><circle cx="12" cy="12" r="3" /><path d="M19.4 15a1.7 1.7 0 00.3 1.8l.1.1a2 2 0 11-2.8 2.8l-.1-.1a1.7 1.7 0 00-1.8-.3 1.7 1.7 0 00-1 1.5V21a2 2 0 11-4 0v-.1a1.7 1.7 0 00-1.1-1.5 1.7 1.7 0 00-1.8.3l-.1.1a2 2 0 11-2.8-2.8l.1-.1a1.7 1.7 0 00.3-1.8 1.7 1.7 0 00-1.5-1H3a2 2 0 110-4h.1a1.7 1.7 0 001.5-1.1 1.7 1.7 0 00-.3-1.8l-.1-.1a2 2 0 112.8-2.8l.1.1a1.7 1.7 0 001.8.3H9a1.7 1.7 0 001-1.5V3a2 2 0 114 0v.1a1.7 1.7 0 001 1.5 1.7 1.7 0 001.8-.3l.1-.1a2 2 0 112.8 2.8l-.1.1a1.7 1.7 0 00-.3 1.8V9a1.7 1.7 0 001.5 1H21a2 2 0 110 4h-.1a1.7 1.7 0 00-1.5 1z" /></>),
+  list: svg(<><path d="M8 6h13M8 12h13M8 18h13" /><circle cx="3.5" cy="6" r="1" /><circle cx="3.5" cy="12" r="1" /><circle cx="3.5" cy="18" r="1" /></>),
   more: svg(<><circle cx="5" cy="12" r="1.8" /><circle cx="12" cy="12" r="1.8" /><circle cx="19" cy="12" r="1.8" /></>, 'currentColor')
 };
 
