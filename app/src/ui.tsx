@@ -3,19 +3,20 @@ import { forwardRef, type CSSProperties, type ReactNode } from 'react';
 import { IMG } from './lib/format';
 import { SmallButton } from './ds';
 import type { SV } from './lib/model';
+import { C } from './config';
 
 // ---------------------------------------------------------------- frame
 // On a computer the app sits in a 390×844 phone; on a phone it fills the screen.
 export function Phone({ mobile, dark, label, children }: { mobile: boolean; dark?: boolean; label: string; children: ReactNode }) {
   const outer: CSSProperties = mobile
     ? { width: '100vw', height: '100dvh' }
-    : { width: 410, height: 864, borderRadius: 56, background: '#0F172A', padding: 10, boxShadow: '0 25px 50px -12px rgba(0,0,0,.35)', flex: 'none' };
+    : { width: 410, height: 864, borderRadius: 56, background: 'var(--surface-dark)', padding: 10, boxShadow: '0 25px 50px -12px rgba(0,0,0,.35)', flex: 'none' };
   const inner: CSSProperties = { position: 'relative', width: '100%', height: '100%', borderRadius: mobile ? 0 : 46, overflow: 'hidden', background: 'var(--surface-alt)', display: 'flex', flexDirection: 'column' };
   return (
     <section aria-label={label} style={outer}>
       <div style={inner}>
         {mobile
-          ? <div style={{ height: 'env(safe-area-inset-top, 0px)', flex: 'none', background: dark ? '#0F172A' : '#fff' }} />
+          ? <div style={{ height: 'env(safe-area-inset-top, 0px)', flex: 'none', background: dark ? 'var(--surface-dark)' : '#fff' }} />
           : <StatusBar dark={dark} />}
         {children}
       </div>
@@ -26,7 +27,7 @@ export function Phone({ mobile, dark, label, children }: { mobile: boolean; dark
 function StatusBar({ dark }: { dark?: boolean }) {
   return (
     <div aria-hidden="true" style={{ height: 44, flex: 'none', display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '0 30px 0 34px',
-      font: '600 15px/20px var(--font-ui-alt)', color: dark ? '#fff' : 'var(--text-strong)', background: dark ? '#0F172A' : '#fff' }}>
+      font: '600 15px/20px var(--font-ui-alt)', color: dark ? '#fff' : 'var(--text-strong)', background: dark ? 'var(--surface-dark)' : '#fff' }}>
       <span>9:41</span>
       <span style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
         <svg width="18" height="12" viewBox="0 0 18 12" fill="currentColor"><rect x="0" y="8" width="3" height="4" rx="1" /><rect x="5" y="5" width="3" height="7" rx="1" /><rect x="10" y="2" width="3" height="10" rx="1" /><rect x="15" y="0" width="3" height="12" rx="1" /></svg>
@@ -49,7 +50,7 @@ export const Back = ({ onClick, color }: { onClick: () => void; color: string })
 export function BackHeader({ title, onBack, dark }: { title: string; onBack: () => void; dark?: boolean }) {
   return (
     <div style={{ height: 56, flex: 'none', display: 'flex', alignItems: 'center', gap: 2, padding: '0 8px', position: 'relative', zIndex: 2,
-      ...(dark ? { background: '#0F172A', color: '#fff' } : { background: 'rgba(255,255,255,.9)', backdropFilter: 'blur(8px)', boxShadow: '0 1px 2px rgba(0,0,0,.05)', color: 'var(--text-strong)' }) }}>
+      ...(dark ? { background: 'var(--surface-dark)', color: '#fff' } : { background: 'rgba(255,255,255,.9)', backdropFilter: 'blur(8px)', boxShadow: '0 1px 2px rgba(0,0,0,.05)', color: 'var(--text-strong)' }) }}>
       <Back onClick={onBack} color={dark ? '#fff' : 'var(--text-strong)'} />
       <h1 style={{ margin: 0, font: '700 18px/24px var(--font-display)', flex: 1, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{title}</h1>
     </div>
@@ -65,7 +66,7 @@ export function Sheet({ open, onClose, mobile, children }: { open: boolean; onCl
       <div className="sheet-bg" onClick={onClose} />
       <div role="dialog" aria-modal="true" className={'sheet phone-scroll' + (mobile ? ' mobile' : '')}>
         <div style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', position: 'relative', minHeight: 28 }}>
-          <span style={{ width: 40, height: 5, borderRadius: 3, background: '#D1D5DB' }} />
+          <span style={{ width: 40, height: 5, borderRadius: 3, background: 'var(--border-input)' }} />
           <button onClick={onClose} aria-label="Close" style={{ position: 'absolute', right: -8, top: -4, width: 44, height: 44, border: 'none', background: 'none', cursor: 'pointer', font: '400 24px/24px var(--font-body)', color: 'var(--text-muted)' }}>×</button>
         </div>
         {children}
@@ -79,7 +80,7 @@ export function TabBar({ tabs, active, onPick, mobile, label }: { tabs: TabDef[]
   return (
     <nav aria-label={label} className={'tabbar' + (mobile ? ' mobile' : '')}>
       {tabs.map(t => (
-        <button key={t.key} onClick={() => onPick(t.key)} aria-current={active === t.key ? 'page' : undefined} style={{ color: active === t.key ? '#EC0F8C' : '#6B7280' }}>
+        <button key={t.key} onClick={() => onPick(t.key)} aria-current={active === t.key ? 'page' : undefined} style={{ color: active === t.key ? 'var(--brand)' : 'var(--text-subtle)' }}>
           {t.icon}{t.label}
         </button>
       ))}
@@ -103,7 +104,7 @@ export const ICONS = {
 
 // ---------------------------------------------------------------- widgets
 export function Toggle({ on, label, sub, onClick, style }: { on: boolean; label?: ReactNode; sub?: string; onClick: () => void; style?: CSSProperties }) {
-  const knob = <span className="toggle" style={{ background: on ? '#EC0F8C' : '#D1D5DB' }}><span style={{ transform: `translateX(${on ? 20 : 0}px)` }} /></span>;
+  const knob = <span className="toggle" style={{ background: on ? 'var(--brand)' : 'var(--border-input)' }}><span style={{ transform: `translateX(${on ? 20 : 0}px)` }} /></span>;
   return (
     <button role="switch" aria-checked={on} onClick={onClick} style={{ border: 'none', background: 'none', padding: 0, display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, cursor: 'pointer', textAlign: 'left', width: '100%', font: '500 14px/20px var(--font-body)', color: 'var(--text-strong)', ...style }}>
       {label != null && (sub ? <span className="col"><span style={{ font: '500 15px/20px var(--font-body)', color: 'var(--text-strong)' }}>{label}</span><span className="t-meta">{sub}</span></span> : <span>{label}</span>)}
@@ -113,14 +114,14 @@ export function Toggle({ on, label, sub, onClick, style }: { on: boolean; label?
 }
 
 export function Chip({ on, label, onClick, style }: { on: boolean; label: string; onClick: () => void; style?: CSSProperties }) {
-  return <button className="chip" onClick={onClick} aria-pressed={on} style={{ borderColor: on ? '#EC0F8C' : '#E5E7EB', background: on ? '#EC0F8C' : '#fff', color: on ? '#fff' : '#374151', ...style }}>{label}</button>;
+  return <button className="chip" onClick={onClick} aria-pressed={on} style={{ borderColor: on ? 'var(--brand)' : 'var(--border-default)', background: on ? 'var(--brand)' : '#fff', color: on ? '#fff' : 'var(--text-body)', ...style }}>{label}</button>;
 }
 
 export const Pill = ({ tone, children, style }: { tone: { bg: string; fg: string }; children: ReactNode; style?: CSSProperties }) =>
   <span className="pill" style={{ background: tone.bg, color: tone.fg, ...style }}>{children}</span>;
 
 export const NavRow = ({ label, onClick, right }: { label: string; onClick: () => void; right?: ReactNode }) => (
-  <button className="navrow" onClick={onClick}>{label}<span style={{ display: 'flex', gap: 8, alignItems: 'center' }}>{right}<span style={{ color: 'var(--brand-rose)' }}>›</span></span></button>
+  <button className="navrow" onClick={onClick}>{label}<span style={{ display: 'flex', gap: 8, alignItems: 'center' }}>{right}<span style={{ color: 'var(--brand)' }}>›</span></span></button>
 );
 
 export const Err = ({ text }: { text?: string }) => text ? <div role="alert" className="err">{text}</div> : null;
@@ -137,7 +138,7 @@ export type Day = { key: string; dow: string; num: number; bg: string; fg: strin
 export const DayStrip = ({ days, pad, dots = true }: { days: Day[]; pad: number; dots?: boolean }) => (
   <div className="hscroll" style={{ padding: `2px ${pad}px` }}>
     {days.map(d => (
-      <button key={d.key} onClick={d.pick} aria-label={d.label} aria-pressed={d.bg === '#EC0F8C'} style={{ width: 52, height: dots ? 68 : 64, flex: 'none', borderRadius: 12, border: '1px solid #E5E7EB', background: d.bg, cursor: 'pointer', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 2, padding: 0 }}>
+      <button key={d.key} onClick={d.pick} aria-label={d.label} aria-pressed={d.bg === 'var(--brand)'} style={{ width: 52, height: dots ? 68 : 64, flex: 'none', borderRadius: 12, border: '1px solid var(--border-default)', background: d.bg, cursor: 'pointer', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 2, padding: 0 }}>
         <span style={{ font: '500 11px/14px var(--font-body)', color: d.sub }}>{d.dow}</span>
         <span style={{ font: '700 20px/24px var(--font-display)', color: d.fg }}>{d.num}</span>
         {dots && <span style={{ width: 5, height: 5, borderRadius: '50%', background: d.dot }} />}
@@ -148,12 +149,12 @@ export const DayStrip = ({ days, pad, dots = true }: { days: Day[]; pad: number;
 
 export const LoadError = ({ text, onRetry }: { text: string; onRetry: () => void }) => (
   <div style={{ flex: 1, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 16, padding: 24, background: '#fff', textAlign: 'center' }}>
-    <img src={IMG.logo} alt="Sonshine Hollistic" style={{ width: 120 }} /><span className="t-small">{text}</span><SmallButton tone="rose" onClick={onRetry}>Try Again</SmallButton>
+    <img src={IMG.logo} alt={C.name} style={{ width: 120 }} /><span className="t-small">{text}</span><SmallButton tone="brand" onClick={onRetry}>Try Again</SmallButton>
   </div>
 );
 
 export const Spinner = () => <div style={{ flex: 1, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 20, background: '#fff' }}>
-  <img src={IMG.logo} alt="Sonshine Hollistic" style={{ width: 140, opacity: .9 }} /><div className="spinner" aria-label="Loading" />
+  <img src={IMG.logo} alt={C.name} style={{ width: 140, opacity: .9 }} /><div className="spinner" aria-label="Loading" />
 </div>;
 
 export const Rows = ({ rows, cols = 1 }: { rows: [string, ReactNode, string?][]; cols?: 1 | 2 }) => (
@@ -179,17 +180,17 @@ export function ClassRowItem({ it }: { it: ClassItem }) {
         <span className="t-strong14">{it.time}</span><span className="t-meta">{it.durLabel}</span>
       </div>
       <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 3 }}>
-        {it.showDate && <span style={{ font: '600 11px/14px var(--font-body)', color: 'var(--brand-rose)', textTransform: 'uppercase', letterSpacing: '.04em' }}>{it.dateLabel}</span>}
+        {it.showDate && <span style={{ font: '600 11px/14px var(--font-body)', color: 'var(--brand)', textTransform: 'uppercase', letterSpacing: '.04em' }}>{it.dateLabel}</span>}
         <span className="t-card">{it.name}</span>
         <span style={{ font: '400 12px/17px var(--font-body)', color: 'var(--text-muted)' }}>with {it.insName} · {it.format}</span>
         <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 3 }}>
-          <span className="tag" style={{ background: 'var(--surface-blush)', color: 'var(--brand-rose-ink)' }}>{it.priceLabel}</span>
+          <span className="tag" style={{ background: 'var(--surface-blush)', color: 'var(--brand-ink)' }}>{it.priceLabel}</span>
           <span className="tag" style={{ background: it.spaceBg, color: it.spaceFg }}>{it.spaceLabel}</span>
         </div>
       </div>
       <div style={{ flex: 'none', display: 'flex', alignItems: 'center' }}>
-        {it.booked && <span style={{ font: '600 12px/16px var(--font-body)', color: 'var(--brand-rose)', maxWidth: 64, textAlign: 'right' }}>{it.bookedLabel}</span>}
-        {it.canQuick && <span onClick={e => e.stopPropagation()}><SmallButton width={76} onClick={() => it.quick()} style={{ background: 'var(--color-rose-60)' }}>{it.quickLabel}</SmallButton></span>}
+        {it.booked && <span style={{ font: '600 12px/16px var(--font-body)', color: 'var(--brand)', maxWidth: 64, textAlign: 'right' }}>{it.bookedLabel}</span>}
+        {it.canQuick && <span onClick={e => e.stopPropagation()}><SmallButton width={76} onClick={() => it.quick()} style={{ background: 'var(--brand-soft)' }}>{it.quickLabel}</SmallButton></span>}
       </div>
     </div>
   );

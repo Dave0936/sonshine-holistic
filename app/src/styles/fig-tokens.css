@@ -1,8 +1,8 @@
 /* Generated from Figma Variables. First mode = :root default.
+   Brand colours, brand-tinted surfaces and fonts were moved to clients/<id>/theme.css.
    FLOAT tokens are unitless — multiply by 1px in calc() where a length is needed. */
 
 :root {
-  --color-azure-11-2: rgb(15,23,42); /* @kind color */
   --color-azure-11: rgb(17,24,39); /* @kind color */
   --color-azure-17: rgb(31,41,55); /* @kind color */
   --color-azure-27: rgb(55,65,81); /* @kind color */
@@ -20,20 +20,8 @@
   --color-chartreuse-green-10: rgb(26,46,5); /* @kind color */
   --color-grey-46: rgb(107,114,128); /* @kind color */
   --color-grey-91: rgb(229,231,235); /* @kind color */
-  --color-grey-92-60: rgba(255,237,213,0.6); /* @kind color */
-  --color-grey-95: rgb(252,231,243); /* @kind color */
-  --color-grey-96-80: rgba(255,247,237,0.8); /* @kind color */
   --color-grey-96: rgb(243,244,246); /* @kind color */
-  --color-grey-97: rgb(253,242,248); /* @kind color */
   --color-grey-98: rgb(249,250,251); /* @kind color */
-  --color-rose-42: rgb(190,24,93); /* @kind color */
-  --color-rose-49-15: rgba(236,15,140,0.15); /* @kind color */
-  --color-rose-49-90: rgba(236,15,140,0.9); /* @kind color */
-  --color-rose-49: rgb(236,15,140); /* @kind color */
-  --color-rose-51-90: rgba(219,39,119,0.9); /* @kind color */
-  --color-rose-51: rgb(219,39,119); /* @kind color */
-  --color-rose-60: rgb(236,72,153); /* @kind color */
-  --color-rose-70-15: rgba(244,114,182,0.15); /* @kind color */
   --color-spring-green-49: rgb(37,211,102); /* @kind color */
   --color-white-0-2: rgba(255,255,255,0.002); /* @kind color */
   --color-white-10: rgba(255,255,255,0.1); /* @kind color */
@@ -46,9 +34,6 @@
   --corner-radius-7: 7;
   --corner-radius-8: 8;
   --corner-radius-9999: 9999;
-  --font-family-font-1: "Poppins";
-  --font-family-font-2: "Playfair Display";
-  --font-family-font-3: "Inter";
   --font-size-14: 14;
   --font-size-16: 16;
   --font-size-18: 18;

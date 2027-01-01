@@ -28,4 +28,6 @@ The design medium is **HTML/CSS/JS** — these are prototypes, not production co
 
 ## Implementation
 
-The design is implemented in [`app/`](app/README.md): a React + Vite PWA, backed by Supabase. The migrations are in [`supabase/migrations`](supabase/migrations).
+The design is implemented in [`app/`](app/README.md): a React + Vite PWA served by a Cloudflare Worker, with its data in Cloudflare D1. The database tables are in [`app/d1/migrations`](app/d1/migrations).
+
+[`supabase/`](supabase/migrations) is the earlier Supabase backend. The current demo still runs on it until the switch to Cloudflare; it can be deleted after that.

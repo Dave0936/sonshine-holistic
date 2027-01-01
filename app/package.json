@@ -5,20 +5,27 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "tsc -b && vite build",
-    "preview": "vite preview",
-    "typecheck": "tsc -b"
+    "dev:worker": "wrangler dev -c ../clients/${CLIENT:-sonshine}/wrangler.toml",
+    "build": "tsc -b && tsc -p worker && vite build",
+    "typecheck": "tsc -b && tsc -p worker",
+    "test": "vitest run",
+    "db:migrate": "wrangler d1 migrations apply DB --remote -c ../clients/${CLIENT:-sonshine}/wrangler.toml",
+    "deploy": "npm run build && wrangler deploy -c ../clients/${CLIENT:-sonshine}/wrangler.toml"
   },
   "dependencies": {
-    "@supabase/supabase-js": "2.75.0",
     "react": "18.3.1",
-    "react-dom": "18.3.1"
+    "react-dom": "18.3.1",
+    "hono": "^4.6.0"
   },
   "devDependencies": {
     "@types/react": "18.3.12",
     "@types/react-dom": "18.3.1",
     "@vitejs/plugin-react": "4.3.4",
+    "esbuild": "^0.21.5",
     "typescript": "5.6.3",
-    "vite": "5.4.11"
+    "vite": "5.4.11",
+    "@cloudflare/workers-types": "^4.20241001.0",
+    "vitest": "^2.1.0",
+    "wrangler": "^4.0.0"
   }
 }
