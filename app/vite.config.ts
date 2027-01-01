@@ -19,13 +19,15 @@ async function loadClient(): Promise<ClientConfig> {
 const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
 
 // Writes the page title, meta tags and web app manifest from the client config.
-function clientShell(c: ClientConfig): Plugin {
+function clientShell(c: ClientConfig, dir: string): Plugin {
   const manifest = JSON.stringify({
     name: c.name, short_name: c.shortName, description: c.meta.manifestDescription, start_url: './', scope: './', display: 'standalone',
     background_color: c.meta.background, theme_color: c.meta.themeColor,
     icons: [
       { src: 'icon.svg', sizes: 'any', type: 'image/svg+xml', purpose: 'any' },
       { src: 'apple-touch-icon.png', sizes: '180x180', type: 'image/png' },
+      // Android's install prompt looks for a 192px icon; clients that have one list it.
+      ...(fs.existsSync(path.join(dir, 'public', 'icon-192.png')) ? [{ src: 'icon-192.png', sizes: '192x192', type: 'image/png' }] : []),
       { src: 'icon-512.png', sizes: '512x512', type: 'image/png' }
     ]
   }, null, 2) + '\n';
@@ -48,7 +50,7 @@ export default defineConfig(async () => {
   return {
     // Served from the root of the Worker, so /studio deep links find the assets.
     base: '/',
-    plugins: [react(), clientShell(client)],
+    plugins: [react(), clientShell(client, dir)],
     resolve: { alias: { '@client': dir } },
     // Each client brings its own images and icons (public/).
     publicDir: path.join(dir, 'public'),
