@@ -1,6 +1,6 @@
-# Cloudflare's automatic builds (Workers Builds) run `npx wrangler deploy` from the top of the
-# repository, so this copy of clients/sonshine/wrangler.toml lives here with paths from the top.
-# It builds the app first ([build] below). Keep it in step with clients/sonshine/wrangler.toml.
+# Cloudflare's automatic builds (Workers Builds) run wrangler from app/ and it finds this file at
+# the top of the repository, so this copy of clients/sonshine/wrangler.toml lives here with paths from the top.
+# Keep it in step with clients/sonshine/wrangler.toml.
 # Sonshine Hollistic: one Worker serves the app and its /api, backed by one D1 database.
 # Every client gets its own copy of this file (clients/<name>/wrangler.toml) and its own database.
 #
@@ -15,9 +15,7 @@ main = "app/worker/index.ts"
 compatibility_date = "2025-09-01"
 compatibility_flags = ["nodejs_compat"]
 
-# Build the app (and type-check the Worker) before deploying.
-[build]
-command = "cd app && npm ci && CLIENT=sonshine npm run build"
+# Cloudflare's build runs `npm run build` in app/ before deploying, so there is no [build] step here.
 
 [assets]
 binding = "ASSETS"
@@ -56,3 +54,19 @@ migrations_dir = "app/d1/migrations"
 
 # Secrets (never commit). Set with: npx wrangler secret put RESEND_API_KEY -c ../clients/sonshine/wrangler.toml
 #   RESEND_API_KEY   without it, emails are logged to the outbox table but not sent
+
+# Cloudflare preview builds (pull-request branches run `wrangler preview`) need their own settings.
+# The demo previews share the demo database above, so the client sees the same sample data.
+[previews.vars]
+DEMO_AUTH = "true"
+PUBLIC_BASE_URL = "https://sonshine-holistic-next.david-e1a.workers.dev"
+ACCESS_TEAM_DOMAIN = ""
+ACCESS_AUD = ""
+OWNER_EMAILS = ""
+EMAIL_FROM = "Sonshine Hollistic <bookings@example.com>"
+
+[[previews.d1_databases]]
+binding = "DB"
+database_name = "sonshine-holistic"
+database_id = "4841bd00-fac8-45b0-97ff-11f900357729"
+migrations_dir = "app/d1/migrations"
