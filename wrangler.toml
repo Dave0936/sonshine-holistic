@@ -1,0 +1,58 @@
+# Cloudflare's automatic builds (Workers Builds) run `npx wrangler deploy` from the top of the
+# repository, so this copy of clients/sonshine/wrangler.toml lives here with paths from the top.
+# It builds the app first ([build] below). Keep it in step with clients/sonshine/wrangler.toml.
+# Sonshine Hollistic: one Worker serves the app and its /api, backed by one D1 database.
+# Every client gets its own copy of this file (clients/<name>/wrangler.toml) and its own database.
+#
+# Deploy from app/:  npm run build && npm run deploy
+# Database tables:   npx wrangler d1 migrations apply sonshine-holistic --remote -c ../clients/sonshine/wrangler.toml
+#
+# The Worker is named sonshine-holistic-next so the current demo (Worker "sonshine-holistic",
+# on Supabase) keeps running while this one is checked. Rename it to "sonshine-holistic" on
+# switch-over day to take over that address.
+name = "sonshine-holistic-next"
+main = "app/worker/index.ts"
+compatibility_date = "2025-09-01"
+compatibility_flags = ["nodejs_compat"]
+
+# Build the app (and type-check the Worker) before deploying.
+[build]
+command = "cd app && npm ci && CLIENT=sonshine npm run build"
+
+[assets]
+binding = "ASSETS"
+directory = "app/dist"
+not_found_handling = "single-page-application"
+# Only /api reaches the Worker code; everything else is served straight from the built app.
+run_worker_first = ["/api/*"]
+
+# This client's demo data and reference lists.
+[alias]
+"@client/seed" = "./clients/sonshine/seed.ts"
+"@client/client" = "./clients/sonshine/client.ts"
+
+# Every 15 minutes: lapse unanswered waitlist offers and offer the place on, send class reminders
+# and queued emails, tidy old sign-in codes.
+[triggers]
+crons = ["*/15 * * * *"]
+
+[vars]
+# Demo sign-in (codes shown on screen, one-tap studio sign-in) and sample data in an empty
+# database. Must be "false" for a live studio. It is ignored once Cloudflare Access is set below.
+DEMO_AUTH = "true"
+PUBLIC_BASE_URL = "https://sonshine-holistic-next.david-e1a.workers.dev"
+# Studio sign-in with Cloudflare Access (protect /studio* and /api/studio*). Leave empty for the demo.
+ACCESS_TEAM_DOMAIN = ""
+ACCESS_AUD = ""
+# Comma-separated. These people are made owners the first time they sign in through Access.
+OWNER_EMAILS = ""
+EMAIL_FROM = "Sonshine Hollistic <bookings@example.com>"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "sonshine-holistic"
+database_id = "4841bd00-fac8-45b0-97ff-11f900357729"
+migrations_dir = "app/d1/migrations"
+
+# Secrets (never commit). Set with: npx wrangler secret put RESEND_API_KEY -c ../clients/sonshine/wrangler.toml
+#   RESEND_API_KEY   without it, emails are logged to the outbox table but not sent
