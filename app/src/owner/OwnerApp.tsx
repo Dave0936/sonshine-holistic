@@ -7,6 +7,7 @@ import { st } from '../lib/content';
 import { C, T } from '../config';
 import { IMG, img, addDays, download, fmtD, fmtDL, fmtT, fmtTs, fmtTsT, money, greetWord, hhmm, iso, ms, todayIso } from '../lib/format';
 import type { Session } from '../lib/types';
+import { AddToHomeScreen } from '../install';
 import { Back, BackHeader, Chip, DayStrip, Err, ICONS, NavRow, Phone, Pill, Scroll, Sheet, Spinner, LoadError, Stepper, TabBar, Toast, Toggle } from '../ui';
 
 type Nav = { screen: string; p: Record<string, string> };
@@ -99,6 +100,7 @@ export default function OwnerApp({ sb, mobile, wide = false, onSwitch }: { sb: S
             {sm?.signIn === 'none' && <div className="note">Sign-in for {T.management} isn’t set up yet. It needs Cloudflare Access, as described in the app’s README.</div>}
             <Err text={login.err} />
             {onSwitch && <button onClick={onSwitch} className="t-link" style={{ padding: 8 }}>Back to the {T.Customer} App</button>}
+            <AddToHomeScreen mobile={mobile} />
             {C.demo && sm?.signIn === 'demo' && <span style={{ font: '400 12px/18px var(--font-body)', color: 'var(--text-subtle)', textAlign: 'center' }}>{C.demo.ownerHint}</span>}
           </div>
         </Scroll>

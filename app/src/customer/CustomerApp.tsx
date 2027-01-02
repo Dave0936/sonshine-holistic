@@ -8,6 +8,7 @@ import { st } from '../lib/content';
 import { C, T, MAILTO, MAP_URL, contactPhrase, fill, waUrl } from '../config';
 import { IMG, addDays, download, dt, endT, fmtD, fmtDL, fmtT, fmtTs, fmtTsT, money, greetWord, hhmm, img, iso, ms, parseD, todayIso, MON, DOW } from '../lib/format';
 import type { Booking, EventRow, Session } from '../lib/types';
+import { AddToHomeScreen } from '../install';
 import { BackHeader, ClassRowItem, Chip, Err, ICONS, NavRow, Phone, Pill, Rows, Scroll, Sheet, Spinner, LoadError, TabBar, Toast, Toggle, DayStrip, type ClassItem } from '../ui';
 
 type Nav = { screen: string; p: Record<string, string> };
@@ -165,6 +166,7 @@ export default function CustomerApp({ sb, mobile, onSwitch, onStaffSignIn }: { s
             <Button onClick={() => { setAuthErr(''); setAuthNote(''); go('auth'); }}>Create an Account</Button>
             <GlassButton onClick={() => { setAuthErr(''); setAuthNote(''); go('auth'); }} style={{ width: '100%' }}>Sign In</GlassButton>
             <button onClick={() => tab('home')} style={{ border: 'none', background: 'none', color: '#fff', font: '500 15px/24px var(--font-body)', textDecoration: 'underline', cursor: 'pointer', padding: 10 }}>Browse the {T.timetable} as a guest</button>
+            <AddToHomeScreen mobile={mobile} onDark />
           </div>
         </div>
       </div>
@@ -178,6 +180,7 @@ export default function CustomerApp({ sb, mobile, onSwitch, onStaffSignIn }: { s
           <Err text={authErr} />
           {authNote && <div role="status" className="note">{authNote}</div>}
           <Button onClick={() => sendCode(false)} disabled={authBusy}>{authBusy ? 'Sending…' : 'Email Me a Code'}</Button>
+          <AddToHomeScreen mobile={mobile} />
         </div>}
         {authStep === 'name' && <div className="col" style={{ gap: 14 }}>
           <div><h1 className="t-h1" style={{ marginBottom: 4 }}>Join Our Community</h1><p className="t-lead" style={{ color: 'var(--text-muted)' }}>{C.copy.registerLead}</p></div>
